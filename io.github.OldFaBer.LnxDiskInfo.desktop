@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=LnxDiskInfo
+Comment=Stato e dati SMART dei dischi
+Exec=lnxdiskinfo
+Icon=drive-harddisk
+Terminal=false
+Categories=System;Monitor;
+Keywords=SMART;SSD;HDD;NVMe;

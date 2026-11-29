@@ -1,0 +1,71 @@
+#!/usr/bin/python3 -I
+"""Collect read-only SMART reports. This executable can run under pkexec."""
+
+import json
+import os
+import re
+import subprocess
+
+SMARTCTL = "/usr/bin/smartctl"
+DEVICE_PATH = re.compile(r"/dev/(?:[A-Za-z0-9_.+-]+/)*[A-Za-z0-9_.+-]+")
+
+
+def query(*args):
+    result = subprocess.run(
+        [SMARTCTL, "-j", *args],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env={"LC_ALL": "C.UTF-8"},
+        timeout=15,
+        check=False,
+    )
+    # Bit flags in the exit code can signal SMART failures with valid JSON.
+    return json.loads(result.stdout)
+
+
+def read_device(device):
+    path = device.get("name", "")
+    if not DEVICE_PATH.fullmatch(path) or {".", ".."}.intersection(path.split("/")):
+        return None
+    device_type = device.get("type")
+    arguments = ["-a", "-n", "standby,3"]
+    if device_type:
+        arguments.extend(("-d", device_type))
+    try:
+        report = query(*arguments, "--", path)
+    except subprocess.TimeoutExpired:
+        report = {"probe_error": "Il disco non ha risposto entro 15 secondi."}
+    except (OSError, ValueError):
+        report = {"probe_error": "Impossibile leggere la risposta di smartctl."}
+    report["path"] = path
+    report["device_type"] = device_type
+    return report
+
+
+def main():
+    if os.geteuid() != 0:
+        return {"error": "Per leggere i dischi occorre l’autorizzazione di un amministratore."}
+    try:
+        scan = query("--scan")
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return {"error": "Impossibile cercare i dischi con smartctl."}
+    if scan.get("smartctl", {}).get("exit_status", 0):
+        return {"error": "smartctl ha segnalato un errore durante la ricerca dei dischi."}
+
+    reports = []
+    seen = set()
+    for device in scan.get("devices", []):
+        name = device.get("name")
+        if name in seen:
+            continue
+        seen.add(name)
+        report = read_device(device)
+        if report is not None:
+            reports.append(report)
+    return {"disks": reports}
+
+
+if __name__ == "__main__":
+    print(json.dumps(main(), ensure_ascii=False))

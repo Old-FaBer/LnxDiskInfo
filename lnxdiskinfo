@@ -1,0 +1,184 @@
+#!/usr/bin/python3
+"""GTK 4 interface for LnxDiskInfo."""
+
+import json
+from pathlib import Path
+import subprocess
+import sys
+from threading import Thread
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Gdk", "4.0")
+from gi.repository import Gdk, Gio, GLib, Gtk, Pango
+
+installed_modules = Path("/usr/share/lnxdiskinfo")
+if installed_modules.is_dir() and Path(__file__).resolve() == Path("/usr/bin/lnxdiskinfo"):
+    sys.path.insert(0, str(installed_modules))
+
+from disk_report import DEMO_DISKS, attributes, details, disk_name, health, summary
+
+PROBE = Path("/usr/libexec/lnxdiskinfo-probe")
+
+
+def label(text, css_class=None):
+    widget = Gtk.Label(label=text, xalign=0)
+    widget.set_wrap(True)
+    widget.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
+    if css_class:
+        widget.add_css_class(css_class)
+    return widget
+
+
+class DiskWindow(Gtk.ApplicationWindow):
+    def __init__(self, app, demo):
+        super().__init__(application=app, title="LnxDiskInfo", default_width=850, default_height=650)
+        self.demo = demo
+        self.disks = []
+        self.refresh_button = Gtk.Button(label="Aggiorna")
+        self.refresh_button.connect("clicked", self.refresh)
+        header = Gtk.HeaderBar()
+        header.pack_end(self.refresh_button)
+        self.set_titlebar(header)
+
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
+        for side in ("top", "bottom", "start", "end"):
+            getattr(outer, f"set_margin_{side}")(20)
+        self.set_child(outer)
+        self.notice = label("Dati dimostrativi" if demo else "Premi Aggiorna per leggere i dati SMART dei dischi.")
+        outer.append(self.notice)
+
+        self.disk_menu = Gtk.DropDown()
+        self.disk_menu.set_tooltip_text("Seleziona un disco")
+        self.disk_menu.set_visible(False)
+        self.disk_menu.connect("notify::selected", self.show_disk)
+        outer.append(self.disk_menu)
+        scroll = Gtk.ScrolledWindow(vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
+        outer.append(scroll)
+        self.report = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
+        scroll.set_child(self.report)
+
+        if demo:
+            self.refresh()
+
+    def refresh(self, *_):
+        if self.demo:
+            self.show_results({"disks": DEMO_DISKS})
+            return
+        if not PROBE.is_file():
+            self.notice.set_text("Installa l’RPM per abilitare la lettura dei dischi.")
+            return
+        self.refresh_button.set_sensitive(False)
+        self.notice.set_visible(True)
+        self.notice.set_text("Lettura dei dischi in corso…")
+        Thread(target=self.run_probe, daemon=True).start()
+
+    def run_probe(self):
+        try:
+            proc = subprocess.run(
+                ["/usr/bin/pkexec", str(PROBE)], capture_output=True,
+                text=True, encoding="utf-8", errors="replace", check=False,
+            )
+            if proc.returncode == 126:
+                result = {"error": "Autorizzazione annullata."}
+            elif proc.returncode != 0:
+                result = {"error": "Impossibile avviare la lettura. Verifica l’autorizzazione e il servizio Polkit."}
+            else:
+                result = json.loads(proc.stdout)
+        except (OSError, ValueError):
+            result = {"error": "Impossibile leggere la risposta del servizio SMART."}
+        GLib.idle_add(self.show_results, result)
+
+    def show_results(self, result):
+        self.refresh_button.set_sensitive(True)
+        error = result.get("error")
+        if error:
+            self.notice.set_visible(True)
+            suffix = " Rimangono visibili i dati della lettura precedente." if self.disks else ""
+            self.notice.set_text(error + suffix)
+            return GLib.SOURCE_REMOVE
+
+        selected = self.disk_menu.get_selected()
+        previous_path = self.disks[selected]["path"] if selected < len(self.disks) else None
+        self.disks = result.get("disks", [])
+        names = [f'{disk_name(item)} · {item["path"]}' for item in self.disks]
+        self.disk_menu.set_model(Gtk.StringList.new(names))
+        self.disk_menu.set_visible(bool(self.disks))
+        self.notice.set_visible(self.demo or not self.disks)
+        self.notice.set_text("Dati dimostrativi" if self.demo else "Nessun disco rilevato da smartctl.")
+        if self.disks:
+            index = next((i for i, disk in enumerate(self.disks) if disk["path"] == previous_path), 0)
+            self.disk_menu.set_selected(index)
+        self.show_disk()
+        return GLib.SOURCE_REMOVE
+
+    def show_disk(self, *_):
+        while child := self.report.get_first_child():
+            self.report.remove(child)
+        index = self.disk_menu.get_selected()
+        if index >= len(self.disks):
+            return
+        disk = self.disks[index]
+
+        self.report.append(label(disk_name(disk), "title-1"))
+        status, style = health(disk)
+        status_label = label(status, "title-3")
+        if style:
+            status_label.add_css_class(style)
+        self.report.append(status_label)
+
+        metrics = Gtk.Grid(column_homogeneous=True, column_spacing=14, row_spacing=12)
+        for index, (name, value) in enumerate(summary(disk)):
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            box.append(label(name, "dim-label"))
+            box.append(label(value, "title-3"))
+            metrics.attach(box, index % 3, index // 3, 1, 1)
+        self.report.append(metrics)
+
+        self.report.append(label("Dettagli del disco", "title-3"))
+        fields = Gtk.Grid(column_spacing=16, row_spacing=6)
+        for row, (name, value) in enumerate(details(disk)):
+            fields.attach(label(name, "dim-label"), 0, row, 1, 1)
+            value_label = label(value)
+            value_label.set_selectable(True)
+            fields.attach(value_label, 1, row, 1, 1)
+        self.report.append(fields)
+
+        rows = list(attributes(disk))
+        if rows:
+            self.report.append(label("Attributi SMART ATA", "title-3"))
+            table = Gtk.Grid(column_spacing=12, row_spacing=6)
+            for col, name in enumerate(("ID", "Attributo", "Valore", "Peggiore", "Soglia", "Grezzo")):
+                table.attach(label(name, "heading"), col, 0, 1, 1)
+            for row, values in enumerate(rows, start=1):
+                for col, value in enumerate(values):
+                    cell = label(value)
+                    cell.set_selectable(True)
+                    table.attach(cell, col, row, 1, 1)
+            self.report.append(table)
+
+
+def main():
+    app = Gtk.Application(application_id="io.github.OldFaBer.LnxDiskInfo", flags=Gio.ApplicationFlags.NON_UNIQUE)
+    app.add_main_option("demo", 0, GLib.OptionFlags.NONE, GLib.OptionArg.NONE, "Mostra dati dimostrativi", None)
+
+    def options(_app, values):
+        app.demo = values.contains("demo")
+        return -1
+
+    def activate(_app):
+        if Gdk.Display.get_default() is None:
+            print("Impossibile aprire l’interfaccia GTK. Avvia LnxDiskInfo da una sessione grafica.", file=sys.stderr)
+            app.quit()
+            return
+        window = app.get_active_window() or DiskWindow(app, app.demo)
+        window.present()
+
+    app.connect("handle-local-options", options)
+    app.connect("activate", activate)
+    return app.run(sys.argv)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
