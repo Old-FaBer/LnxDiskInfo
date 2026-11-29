@@ -9,13 +9,13 @@ Dalla cartella in cui hai scaricato il pacchetto, esegui il comando per la tua d
 **Fedora 45**
 
 ```bash
-sudo dnf install ./lnxdiskinfo-0.1.1-1.fc45.noarch.rpm
+sudo dnf install ./lnxdiskinfo-0.1.2-1.fc45.noarch.rpm
 ```
 
 **Debian 13**
 
 ```bash
-sudo apt install ./lnxdiskinfo_0.1.1-1_all.deb
+sudo apt install ./lnxdiskinfo_0.1.2-1_all.deb
 ```
 
 Apri **LnxDiskInfo** dal menu applicazioni e premi **Aggiorna**. Polkit chiederà l’autorizzazione di un amministratore per leggere i dischi. L’app usa `smartctl` in sola lettura. La disponibilità dei dati per i dischi USB dipende dal box o dall’adattatore.
@@ -31,8 +31,8 @@ Esegui i comandi dalla cartella dei sorgenti.
 ```bash
 sudo dnf install rpm-build desktop-file-utils
 mkdir -p build/SOURCES
-tar --transform='s,^\.,lnxdiskinfo-0.1.1,' \
-    -czf build/SOURCES/lnxdiskinfo-0.1.1.tar.gz \
+tar --transform='s,^\.,lnxdiskinfo-0.1.2,' \
+    -czf build/SOURCES/lnxdiskinfo-0.1.2.tar.gz \
     ./lnxdiskinfo ./lnxdiskinfo-probe ./disk_report.py ./lnxdiskinfo.spec \
     ./io.github.OldFaBer.LnxDiskInfo.desktop ./io.github.OldFaBer.LnxDiskInfo.policy \
     ./README.md ./LICENSE ./packaging

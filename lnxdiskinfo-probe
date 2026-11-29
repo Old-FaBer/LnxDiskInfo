@@ -3,10 +3,12 @@
 
 import json
 import os
+from pathlib import Path
 import re
 import subprocess
 
 SMARTCTL_PATHS = ("/usr/sbin/smartctl", "/usr/bin/smartctl")
+SYS_BLOCK = Path("/sys/class/block")
 DEVICE_PATH = re.compile(r"/dev/(?:[A-Za-z0-9_.+-]+/)*[A-Za-z0-9_.+-]+")
 
 
@@ -28,14 +30,28 @@ def query(*args):
     return json.loads(result.stdout)
 
 
+def sysfs_identification(path):
+    block = SYS_BLOCK / Path(path).name
+    identity = {}
+    for key, filename in (("model", "model"), ("firmware", "rev"), ("vendor", "vendor")):
+        try:
+            value = (block / "device" / filename).read_text(errors="replace").strip()
+        except OSError:
+            continue
+        if value:
+            identity[key] = value
+    return identity
+
+
 def read_device(device):
     path = device.get("name", "")
     if not DEVICE_PATH.fullmatch(path) or {".", ".."}.intersection(path.split("/")):
         return None
-    device_type = device.get("type")
-    arguments = ["-a", "-n", "standby,3"]
-    if device_type:
-        arguments.extend(("-d", device_type))
+    identity = sysfs_identification(path)
+    device_type = device.get("type") or "auto"
+    if device_type == "scsi":
+        device_type = "sat" if identity.get("vendor") == "ATA" else "auto"
+    arguments = ["-x", "-n", "standby,3", "-d", device_type]
     try:
         report = query(*arguments, "--", path)
     except subprocess.TimeoutExpired:
@@ -43,7 +59,8 @@ def read_device(device):
     except (OSError, ValueError):
         report = {"probe_error": "Impossibile leggere la risposta di smartctl."}
     report["path"] = path
-    report["device_type"] = device_type
+    report["device_type"] = report.get("device", {}).get("type", device_type)
+    report["sysfs"] = identity
     return report
 
 

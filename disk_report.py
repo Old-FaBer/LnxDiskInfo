@@ -8,6 +8,7 @@ def disk_name(report):
     return (
         report.get("model_name")
         or report.get("scsi_model_name")
+        or report.get("sysfs", {}).get("model")
         or report.get("product")
         or report["path"]
     )
@@ -24,7 +25,7 @@ def health(report):
         return "Attenzione", "warning"
     if passed is True and status & SMART_HISTORY:
         return "Errori registrati", "warning"
-    if passed is True and not status & 0b111:
+    if passed is True and not status & 0b11:
         return "SMART superato", "success"
     return "SMART non disponibile", ""
 
@@ -45,39 +46,90 @@ def byte_size(value):
     return f"{value:.1f} YB".replace(".", ",")
 
 
-def transfer_size(report, nvme, key, nvme_key):
-    value = report.get(key, {}).get("bytes")
+def ata_statistic(report, name):
+    for page in report.get("ata_device_statistics", {}).get("pages", []):
+        for entry in page.get("table", []):
+            flags = entry.get("flags", {})
+            if entry.get("name") == name and flags.get("valid"):
+                return entry.get("value")
+    return None
+
+
+def temperature(report):
+    nvme = report.get("nvme_smart_health_information_log", {})
+    sct = report.get("ata_sct_status", {})
+    for reading in (
+        report.get("temperature", {}).get("current"),
+        nvme.get("temperature"),
+        sct.get("temperature", {}).get("current"),
+        ata_statistic(report, "Current Temperature"),
+    ):
+        if isinstance(reading, int) and -40 <= reading <= 125:
+            # With the fallback SCSI report, smartctl can report a placeholder zero.
+            if reading == 0 and report.get("smart_status", {}).get("passed") is None and not nvme:
+                continue
+            return units(reading, " °C")
+    for attr in report.get("ata_smart_attributes", {}).get("table", []):
+        if attr.get("name") in {"Temperature_Celsius", "Airflow_Temperature_Cel"}:
+            parts = attr.get("raw", {}).get("string", "").split()
+            if parts and parts[0].lstrip("-").isdigit():
+                reading = int(parts[0])
+                if -40 <= reading <= 125:
+                    return units(reading, " °C")
+    return "—"
+
+
+def transfer_size(report, nvme, operation, nvme_key):
+    counter = report.get(f"host_{operation}", {})
+    value = counter.get("bytes")
+    if value is None and "units" in counter and "bytes_per_unit" in counter:
+        value = counter["units"] * counter["bytes_per_unit"]
     if value is None and nvme_key in nvme:
         value = nvme[nvme_key] * 512_000
+    if value is None:
+        stat = "Logical Sectors Written" if operation == "writes" else "Logical Sectors Read"
+        sectors = ata_statistic(report, stat)
+        sector_size = report.get("logical_block_size")
+        if sectors is not None and sector_size:
+            value = sectors * sector_size
     return byte_size(value)
 
 
 def summary(report):
     nvme = report.get("nvme_smart_health_information_log", {})
+    used = nvme.get("percentage_used")
+    if used is None:
+        used = ata_statistic(report, "Percentage Used Endurance Indicator")
     return [
-        ("Temperatura", units(report.get("temperature", {}).get("current", nvme.get("temperature")), " °C")),
         ("Ore di accensione", units(report.get("power_on_time", {}).get("hours", nvme.get("power_on_hours")), " h")),
+        ("Cicli di accensione", units(report.get("power_cycle_count", nvme.get("power_cycles")))),
         ("Capacità", byte_size(report.get("user_capacity", {}).get("bytes"))),
-        ("Usura NVMe", units(nvme.get("percentage_used"), "%")),
-        ("Dati letti", transfer_size(report, nvme, "host_reads", "data_units_read")),
-        ("Dati scritti", transfer_size(report, nvme, "host_writes", "data_units_written")),
+        ("Usura stimata", units(used, "%")),
+        ("Dati letti", transfer_size(report, nvme, "reads", "data_units_read")),
+        ("Dati scritti", transfer_size(report, nvme, "writes", "data_units_written")),
     ]
 
 
 def details(report):
+    sata = report.get("sata_version", {}).get("string")
+    speed = report.get("interface_speed", {})
+    speed_text = " / ".join(speed[key]["string"] for key in ("current", "max") if speed.get(key, {}).get("string"))
+    rotation = report.get("rotation_rate")
     for label, value in (
-        ("Modello", disk_name(report)),
         ("Dispositivo", report.get("path")),
         ("Protocollo", report.get("device", {}).get("protocol")),
         ("Tipo smartctl", report.get("device_type")),
-        ("Firmware", report.get("firmware_version") or report.get("revision")),
+        ("Firmware", report.get("firmware_version") or report.get("revision") or report.get("sysfs", {}).get("firmware")),
+        ("Famiglia", report.get("model_family")),
+        ("Interfaccia", sata),
+        ("Velocità attuale / massima", speed_text or None),
+        ("Standard ATA", report.get("ata_version", {}).get("string")),
+        ("Rotazione", "SSD" if rotation == 0 else units(rotation, " rpm") if rotation is not None else None),
+        ("Formato", report.get("form_factor", {}).get("name")),
         ("Numero di serie", report.get("serial_number")),
     ):
         if value is not None:
             yield label, str(value)
-
-    if "power_cycle_count" in report:
-        yield "Cicli di accensione", units(report["power_cycle_count"])
 
     nvme = report.get("nvme_smart_health_information_log", {})
     for key, label in (
