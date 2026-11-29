@@ -1,0 +1,88 @@
+@define-color disk_bg mix(@theme_bg_color, @theme_base_color, 0.70);
+@define-color disk_surface mix(@theme_bg_color, @theme_fg_color, 0.035);
+@define-color disk_border alpha(@theme_fg_color, 0.14);
+@define-color disk_muted alpha(@theme_fg_color, 0.72);
+@define-color disk_accent #32988c;
+@define-color disk_ok mix(@theme_fg_color, #1f9680, 0.53);
+@define-color disk_warn mix(@theme_fg_color, #cf841e, 0.60);
+
+.disk-window { background-color: @disk_bg; }
+.disk-window headerbar {
+  background-color: @disk_bg;
+  background-image: none;
+  box-shadow: none;
+  color: @theme_fg_color;
+  border-bottom: 1px solid @disk_border;
+}
+.brand { font-weight: 700; }
+.refresh-button {
+  background-color: alpha(@disk_accent, 0.13);
+  background-image: none;
+  border-color: alpha(@disk_accent, 0.38);
+}
+.refresh-button:hover { background-color: alpha(@disk_accent, 0.23); }
+.notice {
+  margin: 10px 18px 0;
+  padding: 8px 12px;
+  border: 1px solid @disk_border;
+  border-radius: 8px;
+  background-color: @disk_surface;
+}
+.notice-warning { border-color: @disk_warn; }
+.secondary { color: @disk_muted; font-size: 0.91em; }
+.success { color: @disk_ok; }
+.warning { color: @disk_warn; }
+
+.disk-sidebar {
+  padding: 17px 12px 12px;
+  border-right: 1px solid @disk_border;
+  background-color: @disk_surface;
+}
+.section-heading { font-weight: 700; }
+.counter {
+  color: @disk_muted;
+  background-color: alpha(@theme_fg_color, 0.06);
+  border-radius: 7px;
+  padding: 2px 8px;
+  font-size: 0.88em;
+}
+.disk-list { background-color: transparent; }
+.disk-row {
+  padding: 10px 9px;
+  margin-bottom: 4px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  color: @theme_fg_color;
+}
+.disk-row:hover { background-color: alpha(@theme_fg_color, 0.05); }
+.disk-row:selected {
+  background-color: alpha(@disk_accent, 0.15);
+  border-color: alpha(@disk_accent, 0.55);
+  color: @theme_fg_color;
+}
+.disk-name { font-weight: 700; }
+.row-status, .reading { font-size: 0.88em; }
+.reading { font-weight: 700; }
+.path { font: 0.82em monospace; }
+.scan-time { margin: 4px 3px 0; }
+
+.disk-body { padding: 18px 20px 16px; }
+.device-title { font-size: 1.8em; font-weight: 750; }
+.metric-card, .usage-card, .details-card, .table-frame {
+  background-color: @disk_surface;
+  border: 1px solid @disk_border;
+  border-radius: 9px;
+}
+.metric-card { padding: 11px 12px; }
+.metric-value { font-weight: 750; font-size: 1.28em; }
+.overview { margin-right: 4px; }
+.usage-card { padding: 8px 11px; }
+.usage-value { font-weight: 700; }
+.detail-row { padding: 7px 10px; }
+.detail-row + .detail-row { border-top: 1px solid @disk_border; }
+.smart-table { background-color: @disk_bg; }
+.smart-table header button { font-weight: 700; }
+.smart-table row:nth-child(even) { background-color: alpha(@theme_fg_color, 0.035); }
+.smart-table cell { padding: 5px 5px; }
+.table-number { font-family: monospace; }
+.empty-table { margin: 16px; }
