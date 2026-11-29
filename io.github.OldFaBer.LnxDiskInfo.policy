@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN" "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <action id="io.github.OldFaBer.LnxDiskInfo.read-smart">
+    <description>Read SMART data from local drives</description>
+    <description xml:lang="it">Leggi i dati SMART dei dischi locali</description>
+    <message>Administrator authentication is required to read SMART data from local drives</message>
+    <message xml:lang="it">Autenticati come amministratore per leggere i dati SMART dei dischi locali</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/lnxdiskinfo-probe</annotate>
+  </action>
+</policyconfig>

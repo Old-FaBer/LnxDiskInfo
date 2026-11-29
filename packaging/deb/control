@@ -1,0 +1,11 @@
+Package: lnxdiskinfo
+Version: 0.1.2-1
+Section: utils
+Priority: optional
+Architecture: all
+Maintainer: Old-FaBer <Old-FaBer@users.noreply.github.com>
+Depends: python3, python3-gi, gir1.2-gtk-4.0, smartmontools (>= 7.0), pkexec, polkitd
+Homepage: https://github.com/Old-FaBer/LnxDiskInfo
+Description: GTK application for inspecting disk SMART data
+ View disk health, temperature, and read-only SMART reports for ATA and NVMe
+ drives. Administrator authentication is handled by Polkit.
