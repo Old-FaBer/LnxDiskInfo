@@ -18,7 +18,7 @@ if Path(__file__).resolve() == Path("/usr/bin/lnxdiskinfo"):
     DATA_DIR = Path("/usr/share/lnxdiskinfo")
     sys.path.insert(0, str(DATA_DIR))
 
-from disk_report import DEMO_DISKS, attributes, details, disk_name, health, summary, temperature
+from disk_report import DEMO_DISKS, attributes, details, disk_name, health, render_markdown, summary, temperature
 
 PROBE = Path("/usr/libexec/lnxdiskinfo-probe")
 
@@ -99,8 +99,19 @@ class DiskWindow(Gtk.ApplicationWindow):
         self.disks = []
         self.replacing_rows = False
         self.about_dialog = None
+        self.scanned_at = None
+        self.export_action = Gio.SimpleAction.new("export", None)
+        self.export_action.set_enabled(False)
+        self.export_action.connect("activate", self.export_report)
+        self.add_action(self.export_action)
 
-        header = Gtk.HeaderBar()
+        header = Gtk.HeaderBar(decoration_layout=":minimize,maximize,close", show_title_buttons=True)
+        header.add_css_class("disk-header")
+        file_menu = Gio.Menu()
+        file_menu.append("Esporta…", "win.export")
+        file_button = Gtk.MenuButton(label="File", menu_model=file_menu)
+        file_button.add_css_class("file-menu")
+        header.pack_start(file_button)
         brand = Gtk.Box(spacing=8)
         brand.append(icon("drive-harddisk-symbolic", 18))
         brand_name = label("LnxDiskInfo", "brand")
@@ -108,6 +119,7 @@ class DiskWindow(Gtk.ApplicationWindow):
         brand.append(brand_name)
         header.set_title_widget(brand)
         self.info_button = Gtk.Button(label="Info", tooltip_text="Informazioni su LnxDiskInfo")
+        self.info_button.add_css_class("info-button")
         self.info_button.connect("clicked", self.show_about)
         header.pack_start(self.info_button)
         self.refresh_button = Gtk.Button()
@@ -184,7 +196,7 @@ class DiskWindow(Gtk.ApplicationWindow):
         if self.about_dialog is None:
             dialog = Gtk.AboutDialog(transient_for=self, modal=True, destroy_with_parent=True, hide_on_close=True)
             dialog.set_program_name("LnxDiskInfo")
-            dialog.set_version("0.1.3")
+            dialog.set_version("0.1.4")
             dialog.set_logo_icon_name("drive-harddisk")
             dialog.set_comments(
                 "Ideato e curato da Old-FaBer (Fabio),\n"
@@ -208,7 +220,59 @@ class DiskWindow(Gtk.ApplicationWindow):
             self.about_dialog = dialog
         self.about_dialog.present()
 
+    def export_report(self, _action, _parameter):
+        row = self.disk_list.get_selected_row()
+        if row is None or self.scanned_at is None:
+            return
+        disk = self.disks[row.get_index()]
+        report = render_markdown(disk, self.scanned_at.format_iso8601(), demo=self.demo)
+        contents = GLib.Bytes.new(report.encode("utf-8"))
+        name = f"lnxdiskinfo-{Path(disk['path']).name}-{self.scanned_at.format('%Y-%m-%d')}.md"
+        self.choose_export_file(contents, name)
+
+    def choose_export_file(self, contents, name, folder=None):
+        markdown = Gtk.FileFilter()
+        markdown.set_name("Markdown (*.md)")
+        markdown.add_suffix("md")
+        filters = Gio.ListStore.new(Gtk.FileFilter)
+        filters.append(markdown)
+        dialog = Gtk.FileDialog(title="Esporta dati SMART", accept_label="Esporta", modal=True)
+        dialog.set_filters(filters)
+        dialog.set_default_filter(markdown)
+        dialog.set_initial_name(name)
+        if folder is not None:
+            dialog.set_initial_folder(folder)
+        dialog.save(self, None, self.export_destination, contents)
+
+    def export_destination(self, dialog, result, contents):
+        try:
+            destination = dialog.save_finish(result)
+        except GLib.Error as error:
+            cancelled = (Gtk.DialogError.DISMISSED, Gtk.DialogError.CANCELLED)
+            if not any(error.matches(Gtk.dialog_error_quark(), code) for code in cancelled):
+                self.set_notice(f"Impossibile aprire il salvataggio: {error.message}", warning=True)
+            return
+
+        name = destination.get_basename()
+        if not name.lower().endswith(".md"):
+            # Confirm the actual Markdown path in the chooser before replacing a file.
+            self.choose_export_file(contents, name + ".md", destination.get_parent())
+            return
+        destination.replace_contents_bytes_async(
+            contents, None, False, Gio.FileCreateFlags.NONE, None, self.export_finished,
+        )
+
+    def export_finished(self, destination, result):
+        try:
+            destination.replace_contents_finish(result)
+        except GLib.Error as error:
+            self.set_notice(f"Esportazione non riuscita: {error.message}", warning=True)
+            return
+        self.set_notice(f"Rapporto SMART esportato in {destination.get_parse_name()}")
+
     def set_notice(self, message, warning=False):
+        if self.demo:
+            message = f"Dati dimostrativi · {message}" if message else "Dati dimostrativi"
         self.notice.set_text(message)
         self.notice.set_visible(bool(message))
         if warning:
@@ -262,12 +326,14 @@ class DiskWindow(Gtk.ApplicationWindow):
             self.disk_list.append(self.make_disk_row(disk))
         self.replacing_rows = False
 
-        self.set_notice("Dati dimostrativi" if self.demo else "")
+        self.set_notice("")
         self.count.set_text(str(len(self.disks)))
         self.scan_time.set_visible(not self.demo)
-        updated = GLib.DateTime.new_now_local().format("%H:%M")
+        self.scanned_at = GLib.DateTime.new_now_local()
+        updated = self.scanned_at.format("%H:%M")
         self.scan_time.set_text(f"Ultima lettura  {updated}")
         if not self.disks:
+            self.export_action.set_enabled(False)
             self.empty_title.set_text("Nessun disco rilevato")
             self.empty_text.set_text("Premi Aggiorna per ripetere la scansione.")
             self.screen.set_visible_child_name("empty")
@@ -298,7 +364,10 @@ class DiskWindow(Gtk.ApplicationWindow):
         return row
 
     def show_disk(self, _list, row):
-        if row is None or self.replacing_rows:
+        if self.replacing_rows:
+            return
+        self.export_action.set_enabled(row is not None)
+        if row is None:
             return
         disk = self.disks[row.get_index()]
         metrics = dict(summary(disk))
@@ -392,6 +461,7 @@ class DiskWindow(Gtk.ApplicationWindow):
 
 def main():
     app = Gtk.Application(application_id="io.github.OldFaBer.LnxDiskInfo", flags=Gio.ApplicationFlags.NON_UNIQUE)
+    app.set_accels_for_action("win.export", ["<Primary>e"])
     app.add_main_option("demo", 0, GLib.OptionFlags.NONE, GLib.OptionArg.NONE, "Mostra dati dimostrativi", None)
 
     def options(_app, values):

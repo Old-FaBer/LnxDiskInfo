@@ -8,7 +8,7 @@ LnxDiskInfo is free software under the [MIT license](LICENSE).
 
 ## Install
 
-Download the appropriate package from [GitHub Releases](https://github.com/Old-FaBer/LnxDiskInfo/releases). Open a terminal in the folder containing the downloaded file, or replace `./filename` with its full path. The examples below use version 0.1.3.
+Download the appropriate package from [GitHub Releases](https://github.com/Old-FaBer/LnxDiskInfo/releases). Open a terminal in the folder containing the downloaded file, or replace `./filename` with its full path. The examples below use version 0.1.4.
 
 | Distribution | Package | Installation test |
 | --- | --- | --- |
@@ -20,7 +20,7 @@ Download the appropriate package from [GitHub Releases](https://github.com/Old-F
 ### Fedora 45
 
 ```bash
-sudo dnf install ./lnxdiskinfo-0.1.3-2.fc45.noarch.rpm
+sudo dnf install ./lnxdiskinfo-0.1.4-1.fc45.noarch.rpm
 ```
 
 The downloadable RPM targets Fedora 45. On another Fedora release, you can [build an RPM from source](#build-the-packages).
@@ -28,14 +28,14 @@ The downloadable RPM targets Fedora 45. On another Fedora release, you can [buil
 ### Debian, Ubuntu and Linux Mint
 
 ```bash
-sudo apt install ./lnxdiskinfo_0.1.3-2_all.deb
+sudo apt install ./lnxdiskinfo_0.1.4-1_all.deb
 ```
 
 APT installs the required dependencies from your distribution's repositories. To update, download the newer package and run the same command with the new filename.
 
 ### Arch Linux, Manjaro and openSUSE
 
-Native packages for these distributions are not currently available. You can [preview the interface from source](#preview-the-interface-from-source) with Python 3, PyGObject and GTK 4. Reading physical drives requires the system helper and Polkit action installed by the RPM or DEB.
+Native packages for these distributions are not currently available. You can [preview the interface from source](#preview-the-interface-from-source) with Python 3, PyGObject and GTK 4.10 or later. Reading physical drives requires the system helper and Polkit action installed by the RPM or DEB.
 
 ## First run
 
@@ -46,6 +46,10 @@ Native packages for these distributions are not currently available. You can [pr
 Drive access is read-only. The app skips SMART checks when a drive reports that it is in standby. USB enclosures and adapters vary in which SMART data they pass through. A dash marks an unavailable reading. The bottom of the sidebar shows when the drives were last read.
 
 Run `lnxdiskinfo --demo` to explore the interface with sample data. The **Dati dimostrativi** banner identifies demo mode.
+
+### Export a SMART report
+
+Select a drive, then choose **File → Export…** (**File → Esporta…**) or press **Ctrl+E**. Choose where to save the Markdown (`.md`) file. It contains a readable summary and the full data from the selected drive's last scan, including available SMART attributes, error logs and the drive serial number. The export uses the data already displayed by the app. For a drive in standby, it includes the data available from that scan.
 
 ### Uninstall
 
@@ -60,7 +64,7 @@ cd LnxDiskInfo
 
 ### Preview the interface from source
 
-Install Python 3, PyGObject and GTK 4 with your distribution's package manager, then run:
+Install Python 3, PyGObject and GTK 4.10 or later with your distribution's package manager, then run:
 
 ```bash
 /usr/bin/python3 ./lnxdiskinfo --demo
@@ -73,8 +77,8 @@ On Fedora, run these commands from a clean Git checkout. The archive directory a
 ```bash
 sudo dnf install rpm-build desktop-file-utils
 mkdir -p build/SOURCES
-git archive --format=tar.gz --prefix=lnxdiskinfo-0.1.3/ \
-  --output=build/SOURCES/lnxdiskinfo-0.1.3.tar.gz HEAD
+git archive --format=tar.gz --prefix=lnxdiskinfo-0.1.4/ \
+  --output=build/SOURCES/lnxdiskinfo-0.1.4.tar.gz HEAD
 rpmbuild --define "_topdir $PWD/build" -ba lnxdiskinfo.spec
 ```
 

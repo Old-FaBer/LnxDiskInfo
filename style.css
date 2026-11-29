@@ -7,12 +7,38 @@
 @define-color disk_warn mix(@theme_fg_color, #cf841e, 0.60);
 
 .disk-window { background-color: @disk_bg; }
-.disk-window headerbar {
+headerbar.disk-header {
   background-color: @disk_bg;
   background-image: none;
   box-shadow: none;
   color: @theme_fg_color;
   border-bottom: 1px solid @disk_border;
+}
+headerbar.disk-header button,
+headerbar.disk-header button label,
+headerbar.disk-header button image {
+  color: @theme_fg_color;
+}
+headerbar.disk-header button:disabled,
+headerbar.disk-header button:disabled label,
+headerbar.disk-header button:disabled image {
+  color: @disk_muted;
+}
+headerbar.disk-header .info-button,
+headerbar.disk-header .file-menu > button {
+  background-color: alpha(@theme_fg_color, 0.06);
+  background-image: none;
+  border-color: @disk_border;
+}
+headerbar.disk-header .info-button:hover,
+headerbar.disk-header .file-menu > button:hover {
+  background-color: alpha(@theme_fg_color, 0.13);
+}
+headerbar.disk-header windowcontrols button {
+  background-image: none;
+}
+headerbar.disk-header windowcontrols button:hover {
+  background-color: alpha(@theme_fg_color, 0.13);
 }
 .brand { font-weight: 700; }
 .refresh-button {
@@ -31,7 +57,7 @@
 .notice-warning { border-color: @disk_warn; }
 .secondary { color: @disk_muted; font-size: 0.91em; }
 .success { color: @disk_ok; }
-.warning { color: @disk_warn; }
+.row-status.warning, .metric-value.warning { color: @disk_warn; background: transparent; }
 
 .disk-sidebar {
   padding: 17px 12px 12px;

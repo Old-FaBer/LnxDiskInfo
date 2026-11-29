@@ -1,6 +1,6 @@
 Name:           lnxdiskinfo
-Version:        0.1.3
-Release:        2%{?dist}
+Version:        0.1.4
+Release:        1%{?dist}
 Summary:        GTK application for inspecting disk SMART data
 License:        MIT
 URL:            https://github.com/Old-FaBer/LnxDiskInfo
@@ -9,7 +9,7 @@ BuildArch:      noarch
 BuildRequires:  desktop-file-utils
 Requires:       python3
 Requires:       python3-gobject
-Requires:       gtk4
+Requires:       gtk4 >= 4.10
 Requires:       gobject-introspection
 Requires:       smartmontools
 Requires:       polkit
@@ -34,6 +34,9 @@ desktop-file-validate io.github.OldFaBer.LnxDiskInfo.desktop
 %{_datadir}/polkit-1/actions/io.github.OldFaBer.LnxDiskInfo.policy
 
 %changelog
+* Sun Nov 29 2026 Old-FaBer - 0.1.4-1
+- Make window controls visible on Breeze and export SMART reports as Markdown.
+
 * Sun Nov 29 2026 Old-FaBer - 0.1.3-2
 - Add the About dialog and dependency acknowledgments.
 
