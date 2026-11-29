@@ -2,7 +2,7 @@
 
 LnxDiskInfo is a Linux desktop app for checking the health and temperature of hard drives and SSDs. See the status of every drive in the sidebar, then select one to inspect its capacity, firmware, power-on hours, wear and transfer counters. For ATA drives, the **SMART Attributes** tab shows the values, thresholds and raw readings reported by the drive.
 
-LnxDiskInfo is free software under the [MIT license](LICENSE). It is inspired by [CrystalDiskInfo](https://github.com/hiyohiyo/CrystalDiskInfo) and reads drive data through [smartmontools](https://www.smartmontools.org/).
+LnxDiskInfo is free software under the [MIT license](LICENSE).
 
 ![Drive health and SMART attributes in demo mode](docs/smart-dashboard.png)
 
@@ -20,7 +20,7 @@ Download the appropriate package from [GitHub Releases](https://github.com/Old-F
 ### Fedora 45
 
 ```bash
-sudo dnf install ./lnxdiskinfo-0.1.3-1.fc45.noarch.rpm
+sudo dnf install ./lnxdiskinfo-0.1.3-2.fc45.noarch.rpm
 ```
 
 The downloadable RPM targets Fedora 45. On another Fedora release, you can [build an RPM from source](#build-the-packages).
@@ -28,7 +28,7 @@ The downloadable RPM targets Fedora 45. On another Fedora release, you can [buil
 ### Debian, Ubuntu and Linux Mint
 
 ```bash
-sudo apt install ./lnxdiskinfo_0.1.3-1_all.deb
+sudo apt install ./lnxdiskinfo_0.1.3-2_all.deb
 ```
 
 APT installs the required dependencies from your distribution's repositories. To update, download the newer package and run the same command with the new filename.
@@ -87,6 +87,21 @@ On Debian or Ubuntu, run:
 ```
 
 The DEB is written to `build/`. The script uses `dpkg-deb` and runs without administrator privileges.
+
+## Credits and acknowledgments
+
+LnxDiskInfo was conceived and is maintained by [Old-FaBer (Fabio)](https://github.com/Old-FaBer), with development assistance from OpenAI Codex.
+
+Thanks to **Noriyuki Miyazaki (hiyohiyo)** and the **CrystalDiskInfo contributors**. Their app inspired the idea of seeing drive health, temperature and SMART attributes at a glance. LnxDiskInfo implements that idea independently in Python and GTK. Its Linux code, interface and assets were created for this project. [CrystalDiskInfo source](https://github.com/hiyohiyo/CrystalDiskInfo)
+
+Thanks also to the maintainers and contributors of these projects:
+
+- **smartmontools** supplies `smartctl`, which reads the drives and returns the SMART data that LnxDiskInfo displays. [smartmontools](https://www.smartmontools.org/)
+- **GTK 4 and PyGObject** provide the desktop interface and Python bindings. The app also uses GDK, GLib, GIO, GObject, GObject Introspection and Pango. [GTK](https://www.gtk.org/) · [PyGObject](https://pygobject.gnome.org/)
+- **Polkit** supplies `pkexec`, which requests administrator authorization for the read-only helper. [Polkit](https://github.com/polkit-org/polkit)
+- **Python** supplies the language and standard library. [Python](https://www.python.org/)
+
+The RPM and DEB use these components through system packages. In the app, **Info** opens the project and dependency credits.
 
 ## Report a problem
 

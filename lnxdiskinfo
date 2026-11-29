@@ -98,6 +98,7 @@ class DiskWindow(Gtk.ApplicationWindow):
         self.demo = demo
         self.disks = []
         self.replacing_rows = False
+        self.about_dialog = None
 
         header = Gtk.HeaderBar()
         brand = Gtk.Box(spacing=8)
@@ -106,6 +107,9 @@ class DiskWindow(Gtk.ApplicationWindow):
         brand_name.set_wrap(False)
         brand.append(brand_name)
         header.set_title_widget(brand)
+        self.info_button = Gtk.Button(label="Info", tooltip_text="Informazioni su LnxDiskInfo")
+        self.info_button.connect("clicked", self.show_about)
+        header.pack_start(self.info_button)
         self.refresh_button = Gtk.Button()
         self.refresh_button.add_css_class("refresh-button")
         refresh_content = Gtk.Box(spacing=6)
@@ -175,6 +179,34 @@ class DiskWindow(Gtk.ApplicationWindow):
         self.screen.set_visible_child_name("empty")
         if demo:
             self.refresh()
+
+    def show_about(self, _button):
+        if self.about_dialog is None:
+            dialog = Gtk.AboutDialog(transient_for=self, modal=True, destroy_with_parent=True, hide_on_close=True)
+            dialog.set_program_name("LnxDiskInfo")
+            dialog.set_version("0.1.3")
+            dialog.set_logo_icon_name("drive-harddisk")
+            dialog.set_comments(
+                "Ideato e curato da Old-FaBer (Fabio),\n"
+                "con il supporto allo sviluppo di OpenAI Codex.\n\n"
+                "Grazie a CrystalDiskInfo per l’ispirazione e alle comunità open source per gli strumenti."
+            )
+            dialog.set_copyright("© 2026 Old-FaBer")
+            dialog.set_license_type(Gtk.License.MIT_X11)
+            dialog.set_website("https://github.com/Old-FaBer/LnxDiskInfo")
+            dialog.set_website_label("LnxDiskInfo su GitHub")
+            dialog.set_authors(["Old-FaBer (Fabio)"])
+            dialog.add_credit_section("Sviluppo assistito", ["OpenAI Codex"])
+            dialog.add_credit_section("Ispirazione", ["Noriyuki Miyazaki (hiyohiyo) e i contributori di CrystalDiskInfo"])
+            dialog.add_credit_section("Dipendenze open source", [
+                "smartmontools — lettura SMART con smartctl",
+                "GTK 4 e PyGObject — interfaccia e binding Python",
+                "GDK, GLib, GIO, GObject, GObject Introspection e Pango",
+                "Polkit — autorizzazione con pkexec",
+                "Python — linguaggio e libreria standard",
+            ])
+            self.about_dialog = dialog
+        self.about_dialog.present()
 
     def set_notice(self, message, warning=False):
         self.notice.set_text(message)
