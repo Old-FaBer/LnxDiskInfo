@@ -1,54 +1,108 @@
 # LnxDiskInfo
 
-LnxDiskInfo è un’app GTK 4 per consultare lo stato SMART di HDD e SSD. Mostra il risultato SMART, la temperatura, le ore di accensione e gli attributi ATA. Per gli SSD NVMe mostra anche l’usura dichiarata dal disco e i contatori di lettura e scrittura. Alcuni contatori possono essere disponibili anche su SATA a seconda del modello.
+LnxDiskInfo is a Linux desktop app for checking the health and temperature of hard drives and SSDs. See the status of every drive in the sidebar, then select one to inspect its capacity, firmware, power-on hours, wear and transfer counters. For ATA drives, the **SMART Attributes** tab shows the values, thresholds and raw readings reported by the drive.
 
-## Installazione
+LnxDiskInfo is free software under the [MIT license](LICENSE).
 
-Dalla cartella in cui hai scaricato il pacchetto, esegui il comando per la tua distribuzione.
+![Drive health and SMART attributes in demo mode](docs/smart-dashboard.png)
 
-**Fedora 45**
+## Install
+
+Download the appropriate package from [GitHub Releases](https://github.com/Old-FaBer/LnxDiskInfo/releases). Open a terminal in the folder containing the downloaded file, or replace `./filename` with its full path. The examples below use version 0.1.3.
+
+| Distribution | Package | Installation test |
+| --- | --- | --- |
+| Fedora 45 Workstation or KDE | RPM | Tested on Fedora 45 |
+| Debian 13 | DEB | Tested |
+| Ubuntu 24.04 LTS | DEB | Tested |
+| Linux Mint 22.x | DEB | Based on Ubuntu 24.04. Mint itself has not been tested. |
+
+### Fedora 45
 
 ```bash
-sudo dnf install ./lnxdiskinfo-0.1.2-1.fc45.noarch.rpm
+sudo dnf install ./lnxdiskinfo-0.1.3-2.fc45.noarch.rpm
 ```
 
-**Debian 13**
+The downloadable RPM targets Fedora 45. On another Fedora release, you can [build an RPM from source](#build-the-packages).
+
+### Debian, Ubuntu and Linux Mint
 
 ```bash
-sudo apt install ./lnxdiskinfo_0.1.2-1_all.deb
+sudo apt install ./lnxdiskinfo_0.1.3-2_all.deb
 ```
 
-Apri **LnxDiskInfo** dal menu applicazioni e premi **Aggiorna**. Polkit chiederà l’autorizzazione di un amministratore per leggere i dischi. L’app usa `smartctl` in sola lettura. La disponibilità dei dati per i dischi USB dipende dal box o dall’adattatore.
+APT installs the required dependencies from your distribution's repositories. To update, download the newer package and run the same command with the new filename.
 
-Per vedere l’interfaccia con due dischi simulati, usa `lnxdiskinfo --demo`.
+### Arch Linux, Manjaro and openSUSE
 
-## Creazione dei pacchetti
+Native packages for these distributions are not currently available. You can [preview the interface from source](#preview-the-interface-from-source) with Python 3, PyGObject and GTK 4. Reading physical drives requires the system helper and Polkit action installed by the RPM or DEB.
 
-Esegui i comandi dalla cartella dei sorgenti.
+## First run
 
-**RPM su Fedora**
+1. Open **LnxDiskInfo** from your application menu.
+2. Click **Refresh** (**Aggiorna** in the current Italian interface) and approve the Polkit prompt.
+3. Select a drive. For ATA drives, open **SMART Attributes** (**Attributi SMART**) to see individual attributes and thresholds.
+
+Drive access is read-only. The app skips SMART checks when a drive reports that it is in standby. USB enclosures and adapters vary in which SMART data they pass through. A dash marks an unavailable reading. The bottom of the sidebar shows when the drives were last read.
+
+Run `lnxdiskinfo --demo` to explore the interface with sample data. The **Dati dimostrativi** banner identifies demo mode.
+
+### Uninstall
+
+On Fedora, run `sudo dnf remove lnxdiskinfo`. On Debian, Ubuntu or Linux Mint, run `sudo apt remove lnxdiskinfo`.
+
+## Build from source
+
+```bash
+git clone https://github.com/Old-FaBer/LnxDiskInfo.git
+cd LnxDiskInfo
+```
+
+### Preview the interface from source
+
+Install Python 3, PyGObject and GTK 4 with your distribution's package manager, then run:
+
+```bash
+/usr/bin/python3 ./lnxdiskinfo --demo
+```
+
+### Build the packages
+
+On Fedora, run these commands from a clean Git checkout. The archive directory and filename must match the version in `lnxdiskinfo.spec`.
 
 ```bash
 sudo dnf install rpm-build desktop-file-utils
 mkdir -p build/SOURCES
-tar --transform='s,^\.,lnxdiskinfo-0.1.2,' \
-    -czf build/SOURCES/lnxdiskinfo-0.1.2.tar.gz \
-    ./lnxdiskinfo ./lnxdiskinfo-probe ./disk_report.py ./lnxdiskinfo.spec \
-    ./io.github.OldFaBer.LnxDiskInfo.desktop ./io.github.OldFaBer.LnxDiskInfo.policy \
-    ./README.md ./LICENSE ./packaging
+git archive --format=tar.gz --prefix=lnxdiskinfo-0.1.3/ \
+  --output=build/SOURCES/lnxdiskinfo-0.1.3.tar.gz HEAD
 rpmbuild --define "_topdir $PWD/build" -ba lnxdiskinfo.spec
 ```
 
-I pacchetti vengono creati in `build/RPMS` e `build/SRPMS`.
+The RPM is written to `build/RPMS/`.
 
-**DEB su Debian**
+On Debian or Ubuntu, run:
 
 ```bash
 ./packaging/build-deb build
 ```
 
-Il file DEB viene scritto in `build/`. Lo script usa `dpkg-deb` e può essere eseguito senza privilegi di amministratore.
+The DEB is written to `build/`. The script uses `dpkg-deb` and runs without administrator privileges.
 
-## Licenza
+## Credits and acknowledgments
 
-MIT. Il progetto si ispira a [CrystalDiskInfo](https://github.com/hiyohiyo/CrystalDiskInfo) e usa smartmontools come dipendenza di sistema.
+LnxDiskInfo was conceived and is maintained by [Old-FaBer (Fabio)](https://github.com/Old-FaBer), with development assistance from OpenAI Codex.
+
+Thanks to **Noriyuki Miyazaki (hiyohiyo)** and the **CrystalDiskInfo contributors**. Their app inspired the idea of seeing drive health, temperature and SMART attributes at a glance. LnxDiskInfo implements that idea independently in Python and GTK. Its Linux code, interface and assets were created for this project. [CrystalDiskInfo source](https://github.com/hiyohiyo/CrystalDiskInfo)
+
+Thanks also to the maintainers and contributors of these projects:
+
+- **smartmontools** supplies `smartctl`, which reads the drives and returns the SMART data that LnxDiskInfo displays. [smartmontools](https://www.smartmontools.org/)
+- **GTK 4 and PyGObject** provide the desktop interface and Python bindings. The app also uses GDK, GLib, GIO, GObject, GObject Introspection and Pango. [GTK](https://www.gtk.org/) · [PyGObject](https://pygobject.gnome.org/)
+- **Polkit** supplies `pkexec`, which requests administrator authorization for the read-only helper. [Polkit](https://github.com/polkit-org/polkit)
+- **Python** supplies the language and standard library. [Python](https://www.python.org/)
+
+The RPM and DEB use these components through system packages. In the app, **Info** opens the project and dependency credits.
+
+## Report a problem
+
+Open a [GitHub issue](https://github.com/Old-FaBer/LnxDiskInfo/issues) with your distribution, LnxDiskInfo version, drive model and connection type. If you attach a screenshot, hide the drive serial number.

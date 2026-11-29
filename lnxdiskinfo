@@ -11,77 +11,220 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
-from gi.repository import Gdk, Gio, GLib, Gtk, Pango
+from gi.repository import Gdk, Gio, GLib, GObject, Gtk, Pango
 
-installed_modules = Path("/usr/share/lnxdiskinfo")
-if installed_modules.is_dir() and Path(__file__).resolve() == Path("/usr/bin/lnxdiskinfo"):
-    sys.path.insert(0, str(installed_modules))
+DATA_DIR = Path(__file__).resolve().parent
+if Path(__file__).resolve() == Path("/usr/bin/lnxdiskinfo"):
+    DATA_DIR = Path("/usr/share/lnxdiskinfo")
+    sys.path.insert(0, str(DATA_DIR))
 
 from disk_report import DEMO_DISKS, attributes, details, disk_name, health, summary, temperature
 
 PROBE = Path("/usr/libexec/lnxdiskinfo-probe")
 
 
-def label(text, css_class=None):
-    widget = Gtk.Label(label=text, xalign=0)
-    widget.set_wrap(True)
-    widget.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
-    if css_class:
-        widget.add_css_class(css_class)
+def label(text, *classes):
+    widget = Gtk.Label(label=text, xalign=0, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR)
+    for css_class in classes:
+        if css_class:
+            widget.add_css_class(css_class)
     return widget
+
+
+def icon(name, size=None):
+    widget = Gtk.Image.new_from_icon_name(name)
+    if size is not None:
+        widget.set_pixel_size(size)
+    return widget
+
+
+def vertical(spacing=0, *classes):
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=spacing)
+    for css_class in classes:
+        box.add_css_class(css_class)
+    return box
+
+
+def scroll(child, horizontal=Gtk.PolicyType.NEVER):
+    window = Gtk.ScrolledWindow(
+        vexpand=True, hscrollbar_policy=horizontal, vscrollbar_policy=Gtk.PolicyType.AUTOMATIC,
+    )
+    window.set_child(child)
+    return window
+
+
+def clear(box):
+    while child := box.get_first_child():
+        box.remove(child)
+
+
+class AttributeRow(GObject.Object):
+    def __init__(self, values):
+        super().__init__()
+        self.values = values
+
+
+def attribute_column(title, index, width, expand):
+    numeric = index in (0, 2, 3, 4)
+    factory = Gtk.SignalListItemFactory()
+
+    def setup(_factory, item):
+        cell = label("", "table-number" if numeric or index == 5 else "")
+        cell.set_xalign(1 if numeric else 0)
+        cell.set_wrap(False)
+        cell.set_selectable(True)
+        cell.set_ellipsize(Pango.EllipsizeMode.END)
+        item.set_child(cell)
+
+    def bind(_factory, item):
+        value = item.get_item().values[index]
+        cell = item.get_child()
+        cell.set_text(value)
+        cell.set_tooltip_text(value)
+
+    factory.connect("setup", setup)
+    factory.connect("bind", bind)
+    column = Gtk.ColumnViewColumn.new(title, factory)
+    column.set_fixed_width(width)
+    column.set_expand(expand)
+    column.set_resizable(index in (1, 5))
+    return column
 
 
 class DiskWindow(Gtk.ApplicationWindow):
     def __init__(self, app, demo):
-        super().__init__(application=app, title="LnxDiskInfo", default_width=1050, default_height=690)
+        super().__init__(application=app, title="LnxDiskInfo", default_width=1100, default_height=720)
+        self.add_css_class("disk-window")
         self.demo = demo
         self.disks = []
-        self.refresh_button = Gtk.Button(label="Aggiorna")
-        self.refresh_button.connect("clicked", self.refresh)
+        self.replacing_rows = False
+        self.about_dialog = None
+
         header = Gtk.HeaderBar()
+        brand = Gtk.Box(spacing=8)
+        brand.append(icon("drive-harddisk-symbolic", 18))
+        brand_name = label("LnxDiskInfo", "brand")
+        brand_name.set_wrap(False)
+        brand.append(brand_name)
+        header.set_title_widget(brand)
+        self.info_button = Gtk.Button(label="Info", tooltip_text="Informazioni su LnxDiskInfo")
+        self.info_button.connect("clicked", self.show_about)
+        header.pack_start(self.info_button)
+        self.refresh_button = Gtk.Button()
+        self.refresh_button.add_css_class("refresh-button")
+        refresh_content = Gtk.Box(spacing=6)
+        refresh_content.append(icon("view-refresh-symbolic"))
+        refresh_content.append(label("Aggiorna"))
+        self.refresh_button.set_child(refresh_content)
+        self.refresh_button.connect("clicked", self.refresh)
         header.pack_end(self.refresh_button)
         self.set_titlebar(header)
 
-        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
-        for side in ("top", "bottom", "start", "end"):
-            getattr(outer, f"set_margin_{side}")(20)
+        outer = vertical()
         self.set_child(outer)
-        self.notice = label("Dati dimostrativi" if demo else "Premi Aggiorna per leggere i dati SMART dei dischi.")
+        self.notice = label("", "notice")
+        self.notice.set_visible(False)
         outer.append(self.notice)
 
-        self.panes = Gtk.Box(spacing=24, vexpand=True)
-        outer.append(self.panes)
+        self.screen = Gtk.Stack(vexpand=True)
+        outer.append(self.screen)
+        empty = vertical(12, "empty")
+        empty.set_halign(Gtk.Align.CENTER)
+        empty.set_valign(Gtk.Align.CENTER)
+        empty.append(icon("drive-harddisk-symbolic", 40))
+        self.empty_title = label("Leggi lo stato dei dischi", "device-title")
+        self.empty_title.set_xalign(0.5)
+        empty.append(self.empty_title)
+        self.empty_text = label("Premi Aggiorna per leggere i dati SMART.", "secondary")
+        self.empty_text.set_xalign(0.5)
+        empty.append(self.empty_text)
+        self.screen.add_named(empty, "empty")
 
-        sidebar = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, width_request=238)
-        sidebar.append(label("Dischi", "heading"))
-        disk_scroll = Gtk.ScrolledWindow(vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
+        panes = Gtk.Box()
+        self.screen.add_named(panes, "disks")
+        sidebar = vertical(10, "disk-sidebar")
+        sidebar.set_size_request(260, -1)
+        sidebar.set_hexpand(False)
+        sidebar_heading = Gtk.Box(spacing=8)
+        sidebar_title = label("Dischi", "section-heading")
+        sidebar_title.set_hexpand(True)
+        sidebar_heading.append(sidebar_title)
+        self.count = label("", "counter")
+        sidebar_heading.append(self.count)
+        sidebar.append(sidebar_heading)
         self.disk_list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
-        self.disk_list.add_css_class("boxed-list")
+        self.disk_list.add_css_class("disk-list")
         self.disk_list.connect("row-selected", self.show_disk)
-        disk_scroll.set_child(self.disk_list)
-        sidebar.append(disk_scroll)
-        self.panes.append(sidebar)
+        sidebar.append(scroll(self.disk_list))
+        self.scan_time = label("", "secondary", "scan-time")
+        sidebar.append(self.scan_time)
+        panes.append(sidebar)
 
-        scroll = Gtk.ScrolledWindow(vexpand=True, hexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
-        self.report = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
-        self.report.set_margin_end(6)
-        scroll.set_child(self.report)
-        self.panes.append(scroll)
-        self.panes.set_visible(False)
+        body = vertical(14, "disk-body")
+        body.set_size_request(420, -1)
+        body.set_hexpand(True)
+        panes.append(body)
+        self.device_header = vertical(10, "device-header")
+        body.append(self.device_header)
+        self.pages = Gtk.Stack(vexpand=True, hhomogeneous=False, vhomogeneous=False)
+        self.switcher = Gtk.StackSwitcher(stack=self.pages, halign=Gtk.Align.START)
+        body.append(self.switcher)
+        body.append(self.pages)
 
+        self.overview = vertical(16, "overview")
+        self.overview_scroll = scroll(self.overview)
+        self.pages.add_titled(self.overview_scroll, "overview", "Panoramica")
+        self.smart_content = vertical()
+        self.pages.add_titled(self.smart_content, "smart", "Attributi SMART")
+        self.screen.set_visible_child_name("empty")
         if demo:
             self.refresh()
+
+    def show_about(self, _button):
+        if self.about_dialog is None:
+            dialog = Gtk.AboutDialog(transient_for=self, modal=True, destroy_with_parent=True, hide_on_close=True)
+            dialog.set_program_name("LnxDiskInfo")
+            dialog.set_version("0.1.3")
+            dialog.set_logo_icon_name("drive-harddisk")
+            dialog.set_comments(
+                "Ideato e curato da Old-FaBer (Fabio),\n"
+                "con il supporto allo sviluppo di OpenAI Codex.\n\n"
+                "Grazie a CrystalDiskInfo per l’ispirazione e alle comunità open source per gli strumenti."
+            )
+            dialog.set_copyright("© 2026 Old-FaBer")
+            dialog.set_license_type(Gtk.License.MIT_X11)
+            dialog.set_website("https://github.com/Old-FaBer/LnxDiskInfo")
+            dialog.set_website_label("LnxDiskInfo su GitHub")
+            dialog.set_authors(["Old-FaBer (Fabio)"])
+            dialog.add_credit_section("Sviluppo assistito", ["OpenAI Codex"])
+            dialog.add_credit_section("Ispirazione", ["Noriyuki Miyazaki (hiyohiyo) e i contributori di CrystalDiskInfo"])
+            dialog.add_credit_section("Dipendenze open source", [
+                "smartmontools — lettura SMART con smartctl",
+                "GTK 4 e PyGObject — interfaccia e binding Python",
+                "GDK, GLib, GIO, GObject, GObject Introspection e Pango",
+                "Polkit — autorizzazione con pkexec",
+                "Python — linguaggio e libreria standard",
+            ])
+            self.about_dialog = dialog
+        self.about_dialog.present()
+
+    def set_notice(self, message, warning=False):
+        self.notice.set_text(message)
+        self.notice.set_visible(bool(message))
+        if warning:
+            self.notice.add_css_class("notice-warning")
+        else:
+            self.notice.remove_css_class("notice-warning")
 
     def refresh(self, *_):
         if self.demo:
             self.show_results({"disks": DEMO_DISKS})
             return
         if not PROBE.is_file():
-            self.notice.set_text("Installa il pacchetto per abilitare la lettura dei dischi.")
+            self.set_notice("Installa il pacchetto per abilitare la lettura dei dischi.", warning=True)
             return
         self.refresh_button.set_sensitive(False)
-        self.notice.set_visible(True)
-        self.notice.set_text("Lettura dei dischi in corso…")
+        self.set_notice("Lettura dei dischi in corso…")
         Thread(target=self.run_probe, daemon=True).start()
 
     def run_probe(self):
@@ -102,96 +245,149 @@ class DiskWindow(Gtk.ApplicationWindow):
 
     def show_results(self, result):
         self.refresh_button.set_sensitive(True)
-        error = result.get("error")
-        if error:
-            self.notice.set_visible(True)
-            suffix = " Rimangono visibili i dati della lettura precedente." if self.disks else ""
-            self.notice.set_text(error + suffix)
+        if error := result.get("error"):
+            suffix = " Sono visibili i dati dell’ultima lettura." if self.disks else ""
+            self.set_notice(error + suffix, warning=True)
             return GLib.SOURCE_REMOVE
 
         selected = self.disk_list.get_selected_row()
         previous_path = self.disks[selected.get_index()]["path"] if selected else None
-        while child := self.disk_list.get_first_child():
-            self.disk_list.remove(child)
+        self.replacing_rows = True
+        clear(self.disk_list)
         self.disks = result.get("disks", [])
         selected_index = 0
         for index, disk in enumerate(self.disks):
             if disk["path"] == previous_path:
                 selected_index = index
-            row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-            for side in ("top", "bottom", "start", "end"):
-                getattr(row, f"set_margin_{side}")(10)
-            row.append(label(disk_name(disk), "heading"))
-            row.append(label(disk["path"], "dim-label"))
-            status, style = health(disk)
-            indicators = Gtk.Box(spacing=8)
-            status_label = label(status, style)
-            status_label.set_hexpand(True)
-            indicators.append(status_label)
-            indicators.append(label(temperature(disk)))
-            row.append(indicators)
-            self.disk_list.append(row)
+            self.disk_list.append(self.make_disk_row(disk))
+        self.replacing_rows = False
 
-        self.panes.set_visible(bool(self.disks))
-        self.notice.set_visible(self.demo or not self.disks)
-        self.notice.set_text("Dati dimostrativi" if self.demo else "Nessun disco rilevato da smartctl.")
+        self.set_notice("Dati dimostrativi" if self.demo else "")
+        self.count.set_text(str(len(self.disks)))
+        self.scan_time.set_visible(not self.demo)
+        updated = GLib.DateTime.new_now_local().format("%H:%M")
+        self.scan_time.set_text(f"Ultima lettura  {updated}")
+        if not self.disks:
+            self.empty_title.set_text("Nessun disco rilevato")
+            self.empty_text.set_text("Premi Aggiorna per ripetere la scansione.")
+            self.screen.set_visible_child_name("empty")
+            return GLib.SOURCE_REMOVE
+
+        self.screen.set_visible_child_name("disks")
         self.disk_list.select_row(self.disk_list.get_row_at_index(selected_index))
         return GLib.SOURCE_REMOVE
 
+    def make_disk_row(self, disk):
+        row = Gtk.ListBoxRow()
+        row.add_css_class("disk-row")
+        layout = vertical(3)
+        row.set_child(layout)
+        name = label(disk_name(disk), "disk-name")
+        name.set_wrap(False)
+        name.set_ellipsize(Pango.EllipsizeMode.END)
+        name.set_tooltip_text(disk_name(disk))
+        layout.append(name)
+        status, style = health(disk)
+        info = Gtk.Box(spacing=8)
+        status_label = label(status, "row-status", style)
+        status_label.set_hexpand(True)
+        info.append(status_label)
+        info.append(label(temperature(disk), "reading"))
+        layout.append(info)
+        layout.append(label(disk["path"], "secondary", "path"))
+        return row
+
     def show_disk(self, _list, row):
-        while child := self.report.get_first_child():
-            self.report.remove(child)
-        if row is None:
+        if row is None or self.replacing_rows:
             return
         disk = self.disks[row.get_index()]
+        metrics = dict(summary(disk))
+        clear(self.device_header)
+        clear(self.overview)
+        clear(self.smart_content)
 
-        self.report.append(label(disk_name(disk), "title-1"))
+        self.device_header.append(label(disk_name(disk), "device-title"))
+        metadata = [disk["path"]]
+        if protocol := disk.get("device", {}).get("protocol"):
+            metadata.append(protocol)
+        self.device_header.append(label("   ·   ".join(metadata), "secondary"))
         status, style = health(disk)
-        overview = Gtk.Box(spacing=18, homogeneous=True)
-        for name, value, css_class in (
-            ("Stato SMART", status, style),
-            ("Temperatura", temperature(disk), ""),
+        status_icon = {
+            "success": "emblem-ok-symbolic",
+            "warning": "dialog-warning-symbolic",
+        }.get(style, "dialog-information-symbolic")
+        cards = Gtk.Box(spacing=10, homogeneous=True)
+        for heading, value, symbol, css_class in (
+            ("Stato SMART", status, status_icon, style),
+            ("Temperatura", temperature(disk), "weather-clear-symbolic", ""),
+            ("Capacità", metrics.pop("Capacità"), "drive-harddisk-symbolic", ""),
         ):
-            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-            box.append(label(name, "dim-label"))
-            value_label = label(value, "title-2")
-            if css_class:
-                value_label.add_css_class(css_class)
-            box.append(value_label)
-            overview.append(box)
-        self.report.append(overview)
+            card = vertical(7, "metric-card")
+            caption = Gtk.Box(spacing=6)
+            caption.append(icon(symbol, 16))
+            caption.append(label(heading, "secondary"))
+            card.append(caption)
+            card.append(label(value, "metric-value", css_class))
+            cards.append(card)
+        self.device_header.append(cards)
 
-        metrics = Gtk.Grid(column_homogeneous=True, column_spacing=14, row_spacing=12)
-        available = [(name, value) for name, value in summary(disk) if value != "—"]
-        for index, (name, value) in enumerate(available):
-            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-            box.append(label(name, "dim-label"))
-            box.append(label(value, "title-3"))
-            metrics.attach(box, index % 3, index // 3, 1, 1)
+        available = [(heading, value) for heading, value in metrics.items() if value != "—"]
         if available:
-            self.report.append(metrics)
+            self.overview.append(label("Utilizzo", "section-heading"))
+            grid = Gtk.Grid(column_homogeneous=True, column_spacing=10, row_spacing=8)
+            columns = 2 if len(available) in (2, 4) else 3
+            for index, (heading, value) in enumerate(available):
+                card = vertical(4, "usage-card")
+                card.append(label(heading, "secondary"))
+                card.append(label(value, "usage-value"))
+                grid.attach(card, index % columns, index // columns, 1, 1)
+            self.overview.append(grid)
 
-        self.report.append(label("Dettagli del disco", "title-3"))
-        fields = Gtk.Grid(column_spacing=16, row_spacing=6)
-        for row, (name, value) in enumerate(details(disk)):
-            fields.attach(label(name, "dim-label"), 0, row, 1, 1)
-            value_label = label(value)
-            value_label.set_selectable(True)
-            fields.attach(value_label, 1, row, 1, 1)
-        self.report.append(fields)
+        self.overview.append(label("Dettagli del disco", "section-heading"))
+        fields = vertical(0, "details-card")
+        for heading, value in details(disk):
+            line = Gtk.Box(spacing=16)
+            line.add_css_class("detail-row")
+            key = label(heading, "secondary")
+            key.set_width_chars(21)
+            line.append(key)
+            field = label(value)
+            field.set_hexpand(True)
+            field.set_selectable(True)
+            line.append(field)
+            fields.append(line)
+        self.overview.append(fields)
+        self.overview_scroll.get_vadjustment().set_value(0)
 
         rows = list(attributes(disk))
+        ata = disk.get("device", {}).get("protocol") == "ATA" or disk.get("sysfs", {}).get("vendor") == "ATA"
+        has_smart_page = bool(rows) or ata
+        if not has_smart_page:
+            self.pages.set_visible_child_name("overview")
+        self.pages.get_page(self.smart_content).set_visible(has_smart_page)
+        self.switcher.set_visible(has_smart_page)
         if rows:
-            self.report.append(label("Attributi SMART ATA", "title-3"))
-            table = Gtk.Grid(column_spacing=12, row_spacing=6)
-            for col, name in enumerate(("ID", "Attributo", "Valore", "Peggiore", "Soglia", "Grezzo")):
-                table.attach(label(name, "heading"), col, 0, 1, 1)
-            for row, values in enumerate(rows, start=1):
-                for col, value in enumerate(values):
-                    cell = label(value)
-                    cell.set_selectable(True)
-                    table.attach(cell, col, row, 1, 1)
-            self.report.append(table)
+            self.smart_content.append(self.make_attribute_table(rows))
+        elif ata:
+            status_text = "Il disco è in standby." if status == "In standby" else "Il disco non ha restituito attributi ATA."
+            placeholder = label(status_text, "secondary", "empty-table")
+            self.smart_content.append(placeholder)
+
+    def make_attribute_table(self, rows):
+        items = Gio.ListStore.new(AttributeRow)
+        for values in rows:
+            items.append(AttributeRow(values))
+        table = Gtk.ColumnView.new(Gtk.NoSelection.new(items))
+        table.set_show_row_separators(True)
+        table.add_css_class("smart-table")
+        for index, (title, width, expand) in enumerate((
+            ("ID", 52, False), ("Attributo", 190, True), ("Valore", 70, False),
+            ("Peggiore", 78, False), ("Soglia", 66, False), ("Grezzo", 112, True),
+        )):
+            table.append_column(attribute_column(title, index, width, expand))
+        wrapper = scroll(table, Gtk.PolicyType.AUTOMATIC)
+        wrapper.add_css_class("table-frame")
+        return wrapper
 
 
 def main():
@@ -203,11 +399,17 @@ def main():
         return -1
 
     def activate(_app):
-        if Gdk.Display.get_default() is None:
+        display = Gdk.Display.get_default()
+        if display is None:
             print("Impossibile aprire l’interfaccia GTK. Avvia LnxDiskInfo da una sessione grafica.", file=sys.stderr)
             app.quit()
             return
-        window = app.get_active_window() or DiskWindow(app, app.demo)
+        window = app.get_active_window()
+        if window is None:
+            provider = Gtk.CssProvider()
+            provider.load_from_path(str(DATA_DIR / "style.css"))
+            Gtk.StyleContext.add_provider_for_display(display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+            window = DiskWindow(app, app.demo)
         window.present()
 
     app.connect("handle-local-options", options)

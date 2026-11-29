@@ -1,6 +1,6 @@
 Name:           lnxdiskinfo
-Version:        0.1.2
-Release:        1%{?dist}
+Version:        0.1.3
+Release:        2%{?dist}
 Summary:        GTK application for inspecting disk SMART data
 License:        MIT
 URL:            https://github.com/Old-FaBer/LnxDiskInfo
@@ -26,7 +26,7 @@ desktop-file-validate io.github.OldFaBer.LnxDiskInfo.desktop
 
 %files
 %license LICENSE
-%doc README.md
+%doc README.md docs
 %{_bindir}/lnxdiskinfo
 %{_libexecdir}/lnxdiskinfo-probe
 %{_datadir}/lnxdiskinfo/
@@ -34,6 +34,12 @@ desktop-file-validate io.github.OldFaBer.LnxDiskInfo.desktop
 %{_datadir}/polkit-1/actions/io.github.OldFaBer.LnxDiskInfo.policy
 
 %changelog
+* Sun Nov 29 2026 Old-FaBer - 0.1.3-2
+- Add the About dialog and dependency acknowledgments.
+
+* Sun Nov 29 2026 Old-FaBer - 0.1.3-1
+- Redesign the disk dashboard and improve the SMART table.
+
 * Sun Nov 29 2026 Old-FaBer - 0.1.2-1
 - Detect SATA through SAT and show disk temperatures in the overview.
 
