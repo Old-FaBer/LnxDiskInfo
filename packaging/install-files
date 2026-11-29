@@ -1,0 +1,18 @@
+#!/bin/sh
+set -eu
+
+root=${1:?Specify the package staging directory}
+case "$root" in
+    /*) ;;
+    *) root="$PWD/$root" ;;
+esac
+if [ "$root" = / ]; then
+    exit 2
+fi
+cd "$(dirname "$0")/.."
+
+install -Dm0755 lnxdiskinfo "$root/usr/bin/lnxdiskinfo"
+install -Dm0755 lnxdiskinfo-probe "$root/usr/libexec/lnxdiskinfo-probe"
+install -Dm0644 disk_report.py "$root/usr/share/lnxdiskinfo/disk_report.py"
+install -Dm0644 io.github.OldFaBer.LnxDiskInfo.desktop "$root/usr/share/applications/io.github.OldFaBer.LnxDiskInfo.desktop"
+install -Dm0644 io.github.OldFaBer.LnxDiskInfo.policy "$root/usr/share/polkit-1/actions/io.github.OldFaBer.LnxDiskInfo.policy"

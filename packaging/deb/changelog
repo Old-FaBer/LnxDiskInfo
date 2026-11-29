@@ -1,0 +1,6 @@
+lnxdiskinfo (0.1.1-1) unstable; urgency=medium
+
+  * Add Debian packaging.
+  * Support the smartctl paths used by Fedora and Debian.
+
+ -- Old-FaBer <Old-FaBer@users.noreply.github.com>  Sun, 29 Nov 2026 15:46:00 +0100

@@ -1,5 +1,5 @@
 Name:           lnxdiskinfo
-Version:        0.1.0
+Version:        0.1.1
 Release:        1%{?dist}
 Summary:        GTK application for inspecting disk SMART data
 License:        MIT
@@ -10,6 +10,7 @@ BuildRequires:  desktop-file-utils
 Requires:       python3
 Requires:       python3-gobject
 Requires:       gtk4
+Requires:       gobject-introspection
 Requires:       smartmontools
 Requires:       polkit
 
@@ -20,11 +21,8 @@ LnxDiskInfo displays disk health and read-only SMART reports for HDDs and SSDs.
 %autosetup
 
 %install
-install -Dm0755 lnxdiskinfo %{buildroot}%{_bindir}/lnxdiskinfo
-install -Dm0755 lnxdiskinfo-probe %{buildroot}%{_libexecdir}/lnxdiskinfo-probe
-install -Dm0644 disk_report.py %{buildroot}%{_datadir}/lnxdiskinfo/disk_report.py
-desktop-file-install --dir=%{buildroot}%{_datadir}/applications io.github.OldFaBer.LnxDiskInfo.desktop
-install -Dm0644 io.github.OldFaBer.LnxDiskInfo.policy %{buildroot}%{_datadir}/polkit-1/actions/io.github.OldFaBer.LnxDiskInfo.policy
+desktop-file-validate io.github.OldFaBer.LnxDiskInfo.desktop
+./packaging/install-files "%{buildroot}"
 
 %files
 %license LICENSE
@@ -36,5 +34,8 @@ install -Dm0644 io.github.OldFaBer.LnxDiskInfo.policy %{buildroot}%{_datadir}/po
 %{_datadir}/polkit-1/actions/io.github.OldFaBer.LnxDiskInfo.policy
 
 %changelog
+* Sun Nov 29 2026 Old-FaBer - 0.1.1-1
+- Add Debian packaging and support both smartctl paths.
+
 * Sun Nov 29 2026 Old-FaBer - 0.1.0-1
 - Initial release.

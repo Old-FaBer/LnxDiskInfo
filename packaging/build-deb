@@ -1,0 +1,17 @@
+#!/bin/sh
+set -eu
+
+output=${1:-.}
+mkdir -p "$output"
+output=$(cd "$output" && pwd)
+stage=$(mktemp -d)
+trap 'rm -rf -- "$stage"' EXIT
+chmod 0755 "$stage"
+cd "$(dirname "$0")/.."
+
+./packaging/install-files "$stage"
+install -Dm0644 packaging/deb/control "$stage/DEBIAN/control"
+install -Dm0644 LICENSE "$stage/usr/share/doc/lnxdiskinfo/copyright"
+install -Dm0644 README.md "$stage/usr/share/doc/lnxdiskinfo/README.md"
+gzip -n -9 -c packaging/deb/changelog > "$stage/usr/share/doc/lnxdiskinfo/changelog.Debian.gz"
+dpkg-deb --root-owner-group --build "$stage" "$output"
