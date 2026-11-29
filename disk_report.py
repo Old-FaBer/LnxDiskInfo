@@ -1,5 +1,8 @@
 """Display model for smartctl JSON reports."""
 
+from html import escape
+import json
+
 SMART_ERRORS = 0b00111000
 SMART_HISTORY = 0b11000000
 
@@ -157,6 +160,47 @@ def attributes(report):
             str(attr.get("value", "—")), str(attr.get("worst", "—")),
             str(attr.get("thresh", "—")), str(attr.get("raw", {}).get("string", "—")),
         )
+
+
+def markdown_value(value):
+    text = escape(str(value), quote=False)
+    for character in ("\\", "|", "`", "*", "_", "[", "]"):
+        text = text.replace(character, "\\" + character)
+    return text.replace("\r\n", "\n").replace("\r", "\n").replace("\n", "<br>")
+
+
+def markdown_table(headers, rows):
+    yield "| " + " | ".join(map(markdown_value, headers)) + " |"
+    yield "| " + " | ".join("---" for _ in headers) + " |"
+    for row in rows:
+        yield "| " + " | ".join(map(markdown_value, row)) + " |"
+
+
+def render_markdown(report, scanned_at, *, demo=False):
+    lines = ["# Rapporto SMART", "", f"**Disco:** {markdown_value(disk_name(report))}"]
+    lines.extend((f"**Lettura:** {markdown_value(scanned_at)}", ""))
+    if demo:
+        lines.extend(("> **Dati dimostrativi**", ""))
+    lines.extend(("## Panoramica", ""))
+    metrics = [("Dispositivo", report["path"]), ("Stato SMART", health(report)[0]), ("Temperatura", temperature(report))]
+    lines.extend(markdown_table(("Voce", "Valore"), [*metrics, *summary(report)]))
+
+    fields = list(details(report))
+    if fields:
+        lines.extend(("", "## Dettagli del disco", ""))
+        lines.extend(markdown_table(("Voce", "Valore"), fields))
+
+    rows = list(attributes(report))
+    if rows:
+        lines.extend(("", "## Attributi SMART ATA", ""))
+        lines.extend(markdown_table(("ID", "Attributo", "Valore", "Peggiore", "Soglia", "Grezzo"), rows))
+
+    lines.extend((
+        "", "## Dati completi della lettura", "", "```json",
+        json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True),
+        "```", "",
+    ))
+    return "\n".join(lines)
 
 
 DEMO_DISKS = [
