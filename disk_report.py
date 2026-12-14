@@ -58,7 +58,7 @@ def ata_statistic(report, name):
     return None
 
 
-def temperature(report):
+def temperature_celsius(report):
     nvme = report.get("nvme_smart_health_information_log", {})
     sct = report.get("ata_sct_status", {})
     for reading in (
@@ -71,15 +71,19 @@ def temperature(report):
             # With the fallback SCSI report, smartctl can report a placeholder zero.
             if reading == 0 and report.get("smart_status", {}).get("passed") is None and not nvme:
                 continue
-            return units(reading, " °C")
+            return reading
     for attr in report.get("ata_smart_attributes", {}).get("table", []):
         if attr.get("name") in {"Temperature_Celsius", "Airflow_Temperature_Cel"}:
             parts = attr.get("raw", {}).get("string", "").split()
             if parts and parts[0].lstrip("-").isdigit():
                 reading = int(parts[0])
                 if -40 <= reading <= 125:
-                    return units(reading, " °C")
-    return "—"
+                    return reading
+    return None
+
+
+def temperature(report):
+    return units(temperature_celsius(report), " °C")
 
 
 def transfer_size(report, nvme, operation, nvme_key):
@@ -227,3 +231,25 @@ DEMO_DISKS = [
         ]},
     },
 ]
+
+
+def render_text(disks, scanned_at, *, demo=False):
+    lines = ["LnxDiskInfo", f"Lettura: {scanned_at}"]
+    if demo:
+        lines.append("DATI DIMOSTRATIVI")
+    for number, disk in enumerate(disks, 1):
+        lines.extend(("", "=" * 72, f"{number}. {disk_name(disk)}  ({disk['path']})", "=" * 72))
+        lines.append(f"Stato SMART: {health(disk)[0]}")
+        lines.append(f"Temperatura: {temperature(disk)}")
+        for heading, value in [*summary(disk), *details(disk)]:
+            if value != "—":
+                lines.append(f"{heading}: {value}")
+        rows = list(attributes(disk))
+        if rows:
+            lines.extend(("", "Attributi SMART ATA"))
+            headings = ("ID", "Attributo", "Valore", "Peggiore", "Soglia", "Grezzo")
+            widths = [max(len(value) for value in column) for column in zip(headings, *rows)]
+            for row in [headings, *rows]:
+                lines.append("  ".join(value.ljust(width) for value, width in zip(row, widths)).rstrip())
+        lines.extend(("", "Dati completi della lettura", json.dumps(disk, ensure_ascii=False, indent=2)))
+    return "\n".join(lines) + "\n"

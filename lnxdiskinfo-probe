@@ -5,7 +5,9 @@ import json
 import os
 from pathlib import Path
 import re
+import select
 import subprocess
+import sys
 
 SMARTCTL_PATHS = ("/usr/sbin/smartctl", "/usr/bin/smartctl")
 SYS_BLOCK = Path("/sys/class/block")
@@ -87,5 +89,19 @@ def main():
     return {"disks": reports}
 
 
+def watch():
+    # The GUI owns the write end. EOF stops monitoring even if the GUI crashes.
+    while not select.select([sys.stdin], [], [], 0)[0]:
+        print(json.dumps(main(), ensure_ascii=False), flush=True)
+        if select.select([sys.stdin], [], [], 10)[0]:
+            return
+
+
 if __name__ == "__main__":
-    print(json.dumps(main(), ensure_ascii=False))
+    if sys.argv[1:] == ["--watch"] and os.geteuid() == 0:
+        try:
+            watch()
+        except BrokenPipeError:
+            pass
+    else:
+        print(json.dumps(main(), ensure_ascii=False))
