@@ -112,3 +112,5 @@ headerbar.disk-header windowcontrols button:hover {
 .smart-table cell { padding: 5px 5px; }
 .table-number { font-family: monospace; }
 .empty-table { margin: 16px; }
+
+.temperature-curve { color: @disk_ok; }

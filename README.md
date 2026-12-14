@@ -8,7 +8,7 @@ LnxDiskInfo is free software under the [MIT license](LICENSE).
 
 ## Install
 
-Download the appropriate package from [GitHub Releases](https://github.com/Old-FaBer/LnxDiskInfo/releases). Open a terminal in the folder containing the downloaded file, or replace `./filename` with its full path. The examples below use version 0.1.4.
+Download the appropriate package from [GitHub Releases](https://github.com/Old-FaBer/LnxDiskInfo/releases). Open a terminal in the folder containing the downloaded file, or replace `./filename` with its full path. The examples below use version 0.1.5.
 
 | Distribution | Package | Installation test |
 | --- | --- | --- |
@@ -20,7 +20,7 @@ Download the appropriate package from [GitHub Releases](https://github.com/Old-F
 ### Fedora 45
 
 ```bash
-sudo dnf install ./lnxdiskinfo-0.1.4-1.fc45.noarch.rpm
+sudo dnf install ./lnxdiskinfo-0.1.5-1.fc45.noarch.rpm
 ```
 
 The downloadable RPM targets Fedora 45. On another Fedora release, you can [build an RPM from source](#build-the-packages).
@@ -28,7 +28,7 @@ The downloadable RPM targets Fedora 45. On another Fedora release, you can [buil
 ### Debian, Ubuntu and Linux Mint
 
 ```bash
-sudo apt install ./lnxdiskinfo_0.1.4-1_all.deb
+sudo apt install ./lnxdiskinfo_0.1.5-1_all.deb
 ```
 
 APT installs the required dependencies from your distribution's repositories. To update, download the newer package and run the same command with the new filename.
@@ -46,6 +46,12 @@ Native packages for these distributions are not currently available. You can [pr
 Drive access is read-only. The app skips SMART checks when a drive reports that it is in standby. USB enclosures and adapters vary in which SMART data they pass through. A dash marks an unavailable reading. The bottom of the sidebar shows when the drives were last read.
 
 Run `lnxdiskinfo --demo` to explore the interface with sample data. The **Dati dimostrativi** banner identifies demo mode.
+
+### Temperature history
+
+Open **Temperature** to plot readings over 24 hours, 7, 30 or 90 days. Each manual refresh records one valid temperature per identified drive. Hover over a point for the time and temperature. Standby drives and drives without a serial number are skipped. Demo mode uses simulated data and never writes to the history.
+
+The local SQLite database lives in `$XDG_DATA_HOME/lnxdiskinfo/temperatures.sqlite3` (normally `~/.local/share/lnxdiskinfo/temperatures.sqlite3`). It stores a hash of the model and serial number, the time and the temperature. Each successful scan removes samples older than 90 days.
 
 ### Export a SMART report
 
@@ -77,8 +83,8 @@ On Fedora, run these commands from a clean Git checkout. The archive directory a
 ```bash
 sudo dnf install rpm-build desktop-file-utils
 mkdir -p build/SOURCES
-git archive --format=tar.gz --prefix=lnxdiskinfo-0.1.4/ \
-  --output=build/SOURCES/lnxdiskinfo-0.1.4.tar.gz HEAD
+git archive --format=tar.gz --prefix=lnxdiskinfo-0.1.5/ \
+  --output=build/SOURCES/lnxdiskinfo-0.1.5.tar.gz HEAD
 rpmbuild --define "_topdir $PWD/build" -ba lnxdiskinfo.spec
 ```
 

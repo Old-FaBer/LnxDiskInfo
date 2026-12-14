@@ -1,5 +1,5 @@
 Name:           lnxdiskinfo
-Version:        0.1.4
+Version:        0.1.5
 Release:        1%{?dist}
 Summary:        GTK application for inspecting disk SMART data
 License:        MIT
@@ -34,6 +34,9 @@ desktop-file-validate io.github.OldFaBer.LnxDiskInfo.desktop
 %{_datadir}/polkit-1/actions/io.github.OldFaBer.LnxDiskInfo.policy
 
 %changelog
+* Mon Dec 14 2026 Old-FaBer - 0.1.5-1
+- Add local per-drive temperature charts.
+
 * Sun Nov 29 2026 Old-FaBer - 0.1.4-1
 - Make window controls visible on Breeze and export SMART reports as Markdown.
 
