@@ -231,3 +231,25 @@ DEMO_DISKS = [
         ]},
     },
 ]
+
+
+def render_text(disks, scanned_at, *, demo=False):
+    lines = ["LnxDiskInfo", f"Lettura: {scanned_at}"]
+    if demo:
+        lines.append("DATI DIMOSTRATIVI")
+    for number, disk in enumerate(disks, 1):
+        lines.extend(("", "=" * 72, f"{number}. {disk_name(disk)}  ({disk['path']})", "=" * 72))
+        lines.append(f"Stato SMART: {health(disk)[0]}")
+        lines.append(f"Temperatura: {temperature(disk)}")
+        for heading, value in [*summary(disk), *details(disk)]:
+            if value != "—":
+                lines.append(f"{heading}: {value}")
+        rows = list(attributes(disk))
+        if rows:
+            lines.extend(("", "Attributi SMART ATA"))
+            headings = ("ID", "Attributo", "Valore", "Peggiore", "Soglia", "Grezzo")
+            widths = [max(len(value) for value in column) for column in zip(headings, *rows)]
+            for row in [headings, *rows]:
+                lines.append("  ".join(value.ljust(width) for value, width in zip(row, widths)).rstrip())
+        lines.extend(("", "Dati completi della lettura", json.dumps(disk, ensure_ascii=False, indent=2)))
+    return "\n".join(lines) + "\n"

@@ -20,7 +20,7 @@ Download the appropriate package from [GitHub Releases](https://github.com/Old-F
 ### Fedora 45
 
 ```bash
-sudo dnf install ./lnxdiskinfo-0.1.5-1.fc45.noarch.rpm
+sudo dnf install ./lnxdiskinfo-0.1.5-2.fc45.noarch.rpm
 ```
 
 The downloadable RPM targets Fedora 45. On another Fedora release, you can [build an RPM from source](#build-the-packages).
@@ -28,7 +28,7 @@ The downloadable RPM targets Fedora 45. On another Fedora release, you can [buil
 ### Debian, Ubuntu and Linux Mint
 
 ```bash
-sudo apt install ./lnxdiskinfo_0.1.5-1_all.deb
+sudo apt install ./lnxdiskinfo_0.1.5-2_all.deb
 ```
 
 APT installs the required dependencies from your distribution's repositories. To update, download the newer package and run the same command with the new filename.
@@ -52,6 +52,15 @@ Run `lnxdiskinfo --demo` to explore the interface with sample data. The **Dati d
 Open **Temperature** to plot readings over 24 hours, 7, 30 or 90 days. Each manual refresh records one valid temperature per identified drive. Hover over a point for the time and temperature. Standby drives and drives without a serial number are skipped. Demo mode uses simulated data and never writes to the history.
 
 The local SQLite database lives in `$XDG_DATA_HOME/lnxdiskinfo/temperatures.sqlite3` (normally `~/.local/share/lnxdiskinfo/temperatures.sqlite3`). It stores a hash of the model and serial number, the time and the temperature. Each successful scan removes samples older than 90 days.
+
+### File menu
+
+| Command | Shortcut | Result |
+| --- | --- | --- |
+| Salva testo… | Ctrl+S | A UTF-8 text report for all drives from the last scan |
+| Salva immagine… | Ctrl+Shift+S | A PNG of the current application window, including the visible tab |
+| Esporta… | Ctrl+E | A Markdown report for the selected drive |
+| Esci | Ctrl+Q | Close the application window |
 
 ### Export a SMART report
 

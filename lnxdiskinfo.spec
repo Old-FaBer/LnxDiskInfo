@@ -1,6 +1,6 @@
 Name:           lnxdiskinfo
 Version:        0.1.5
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        GTK application for inspecting disk SMART data
 License:        MIT
 URL:            https://github.com/Old-FaBer/LnxDiskInfo
@@ -34,6 +34,9 @@ desktop-file-validate io.github.OldFaBer.LnxDiskInfo.desktop
 %{_datadir}/polkit-1/actions/io.github.OldFaBer.LnxDiskInfo.policy
 
 %changelog
+* Mon Dec 14 2026 Old-FaBer - 0.1.5-2
+- Add text and image saving and a quit action to the File menu.
+
 * Mon Dec 14 2026 Old-FaBer - 0.1.5-1
 - Add local per-drive temperature charts.
 
