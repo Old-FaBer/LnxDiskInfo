@@ -100,7 +100,16 @@ class TemperatureChart(Gtk.Widget):
 
     def __init__(self, samples):
         super().__init__(hexpand=True, vexpand=True, height_request=140, has_tooltip=True)
+        # Keep both extremes per time-ordered group for long histories.
         self.samples = samples
+        if len(samples) > 2000:
+            step = math.ceil(len(samples) / 1000)
+            points = {samples[0], samples[-1]}
+            for start in range(0, len(samples), step):
+                group = samples[start:start + step]
+                points.add(min(group, key=lambda point: point[1]))
+                points.add(max(group, key=lambda point: point[1]))
+            self.samples = sorted(points)
         readings = [value for _, value in samples]
         self.low = min(readings) - 2
         self.high = max(readings) + 2
@@ -183,6 +192,9 @@ class DiskWindow(Gtk.ApplicationWindow):
         file_menu.append("Esci", "win.exit")
         file_button = Gtk.MenuButton(label="File", menu_model=file_menu)
         file_button.add_css_class("file-menu")
+        popup = file_button.get_popover()
+        popup.set_has_arrow(False)
+        popup.set_halign(Gtk.Align.START)
         header.pack_start(file_button)
         brand = Gtk.Box(spacing=8)
         brand.append(icon("drive-harddisk-symbolic", 18))
@@ -194,14 +206,6 @@ class DiskWindow(Gtk.ApplicationWindow):
         self.info_button.add_css_class("info-button")
         self.info_button.connect("clicked", self.show_about)
         header.pack_start(self.info_button)
-        self.refresh_button = Gtk.Button()
-        self.refresh_button.add_css_class("refresh-button")
-        refresh_content = Gtk.Box(spacing=6)
-        refresh_content.append(icon("view-refresh-symbolic"))
-        refresh_content.append(label("Aggiorna"))
-        self.refresh_button.set_child(refresh_content)
-        self.refresh_button.connect("clicked", self.refresh)
-        header.pack_end(self.refresh_button)
         self.set_titlebar(header)
 
         outer = vertical()
@@ -209,6 +213,9 @@ class DiskWindow(Gtk.ApplicationWindow):
         self.notice = label("", "notice")
         self.notice.set_visible(False)
         outer.append(self.notice)
+        self.retry = Gtk.Button(label="Riprova", halign=Gtk.Align.CENTER, visible=False)
+        self.retry.connect("clicked", self.refresh)
+        outer.append(self.retry)
 
         self.screen = Gtk.Stack(vexpand=True)
         outer.append(self.screen)
@@ -216,10 +223,10 @@ class DiskWindow(Gtk.ApplicationWindow):
         empty.set_halign(Gtk.Align.CENTER)
         empty.set_valign(Gtk.Align.CENTER)
         empty.append(icon("drive-harddisk-symbolic", 40))
-        self.empty_title = label("Leggi lo stato dei dischi", "device-title")
+        self.empty_title = label("Lettura dei dischi in corso…", "device-title")
         self.empty_title.set_xalign(0.5)
         empty.append(self.empty_title)
-        self.empty_text = label("Premi Aggiorna per leggere i dati SMART.", "secondary")
+        self.empty_text = label("In attesa dei dati SMART…", "secondary")
         self.empty_text.set_xalign(0.5)
         empty.append(self.empty_text)
         self.screen.add_named(empty, "empty")
@@ -269,8 +276,14 @@ class DiskWindow(Gtk.ApplicationWindow):
         self.history_body = vertical(10)
         self.history_page.append(scroll(self.history_body))
         self.screen.set_visible_child_name("empty")
+        self.monitor = None
+        self.closed = False
+        self.history_stamp = None
+        self.connect("close-request", self.stop_monitor)
         if demo:
             self.refresh()
+        else:
+            GLib.idle_add(self.refresh)
 
     def show_about(self, _button):
         if self.about_dialog is None:
@@ -393,42 +406,72 @@ class DiskWindow(Gtk.ApplicationWindow):
         else:
             self.notice.remove_css_class("notice-warning")
 
+    def stop_monitor(self, *_):
+        self.closed = True
+        if self.monitor:
+            self.monitor.stdin.close()
+        return False
+
     def refresh(self, *_):
+        if self.closed or self.monitor:
+            return
         if self.demo:
             self.show_results({"disks": DEMO_DISKS})
             return
+        self.retry.set_visible(False)
+        self.set_notice("")
+        self.empty_title.set_text("Lettura dei dischi in corso…")
+        self.empty_text.set_text("In attesa dei dati SMART…")
         if not PROBE.is_file():
-            self.set_notice("Installa il pacchetto per abilitare la lettura dei dischi.", warning=True)
+            self.disconnected("Installa il pacchetto per abilitare la lettura dei dischi.")
             return
-        self.refresh_button.set_sensitive(False)
-        self.set_notice("Lettura dei dischi in corso…")
-        Thread(target=self.run_probe, daemon=True).start()
-
-    def run_probe(self):
         try:
-            proc = subprocess.run(
-                ["/usr/bin/pkexec", str(PROBE)], capture_output=True,
-                text=True, encoding="utf-8", errors="replace", check=False,
+            self.monitor = subprocess.Popen(
+                ["/usr/bin/pkexec", str(PROBE), "--watch"], stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
             )
-            if proc.returncode == 126:
-                result = {"error": "Autorizzazione annullata."}
-            elif proc.returncode != 0:
-                result = {"error": "Impossibile avviare la lettura. Verifica l’autorizzazione e il servizio Polkit."}
-            else:
-                result = json.loads(proc.stdout)
+        except OSError:
+            self.disconnected("Impossibile avviare Polkit.")
+            return
+        Thread(target=self.run_probe, args=(self.monitor,), daemon=True).start()
+
+    def run_probe(self, proc):
+        try:
+            with proc.stdout:
+                for line in proc.stdout:
+                    result = json.loads(line)
+                    GLib.idle_add(self.show_results, result)
         except (OSError, ValueError):
-            result = {"error": "Impossibile leggere la risposta del servizio SMART."}
-        GLib.idle_add(self.show_results, result)
+            proc.stdin.close()
+        code = proc.wait()
+        proc.stdin.close()
+        message = ("Autorizzazione annullata." if code == 126 else
+                   "Lettura automatica interrotta. Verifica Polkit e l’autorizzazione.")
+        GLib.idle_add(self.disconnected, message)
+
+    def disconnected(self, message):
+        self.monitor = None
+        if self.closed:
+            return
+        self.retry.set_visible(True)
+        self.empty_title.set_text("Monitoraggio sospeso")
+        self.empty_text.set_text("Riprova per avviare la lettura automatica.")
+        self.show_results({"error": message})
 
     def show_results(self, result):
-        self.refresh_button.set_sensitive(True)
+        if self.closed:
+            return GLib.SOURCE_REMOVE
         if error := result.get("error"):
+            if self.monitor and not self.disks:
+                self.empty_text.set_text("Nuovo tentativo automatico tra 10 secondi.")
             suffix = " Sono visibili i dati dell’ultima lettura." if self.disks else ""
             self.set_notice(error + suffix, warning=True)
             return GLib.SOURCE_REMOVE
 
         selected = self.disk_list.get_selected_row()
         previous_path = self.disks[selected.get_index()]["path"] if selected else None
+        # Keep the selected drive and table position during automatic updates.
+        previous_key = drive_key(self.disks[selected.get_index()]) if selected else None
         self.replacing_rows = True
         clear(self.disk_list)
         self.disks = result.get("disks", [])
@@ -437,6 +480,9 @@ class DiskWindow(Gtk.ApplicationWindow):
             if disk["path"] == previous_path:
                 selected_index = index
             self.disk_list.append(self.make_disk_row(disk))
+        if previous_key:
+            selected_index = next((i for i, d in enumerate(self.disks)
+                                   if drive_key(d) == previous_key), selected_index)
         self.replacing_rows = False
 
         self.set_notice("")
@@ -444,25 +490,34 @@ class DiskWindow(Gtk.ApplicationWindow):
         self.text_action.set_enabled(bool(self.disks))
         self.scan_time.set_visible(not self.demo)
         self.scanned_at = GLib.DateTime.new_now_local()
-        self.history_error = False
-        self.history = {}
-        if not self.demo:
+        stamp = self.scanned_at.to_unix()
+        if not self.demo and (self.history_stamp is None or stamp - self.history_stamp >= 60
+                              or stamp < self.history_stamp):
             try:
-                self.history = record_scan(GLib.get_user_data_dir(), self.disks, self.scanned_at.to_unix())
+                self.history = record_scan(GLib.get_user_data_dir(), self.disks, stamp)
+                self.history_stamp = stamp
+                self.history_error = False
             except (OSError, sqlite3.Error):
                 self.history_error = True
-                self.set_notice("Impossibile salvare lo storico delle temperature.", warning=True)
-        updated = self.scanned_at.format("%H:%M")
-        self.scan_time.set_text(f"Ultima lettura  {updated}")
+        if self.history_error:
+            self.set_notice("Impossibile salvare lo storico delle temperature.", warning=True)
+        updated = self.scanned_at.format("%H:%M:%S")
+        self.scan_time.set_text(f"Lettura  {updated}   ·   ogni 10 s")
         if not self.disks:
             self.export_action.set_enabled(False)
             self.empty_title.set_text("Nessun disco rilevato")
-            self.empty_text.set_text("Premi Aggiorna per ripetere la scansione.")
+            self.empty_text.set_text("Nuova scansione automatica tra 10 secondi.")
             self.screen.set_visible_child_name("empty")
             return GLib.SOURCE_REMOVE
 
         self.screen.set_visible_child_name("disks")
-        self.disk_list.select_row(self.disk_list.get_row_at_index(selected_index))
+        row = self.disk_list.get_row_at_index(selected_index)
+        current = self.disks[selected_index]
+        self.replacing_rows = True
+        self.disk_list.select_row(row)
+        self.replacing_rows = False
+        same = (drive_key(current) == previous_key if previous_key else current["path"] == previous_path)
+        self.show_disk(self.disk_list, row, same)
         return GLib.SOURCE_REMOVE
 
     def make_disk_row(self, disk):
@@ -485,7 +540,7 @@ class DiskWindow(Gtk.ApplicationWindow):
         layout.append(label(disk["path"], "secondary", "path"))
         return row
 
-    def show_disk(self, _list, row):
+    def show_disk(self, _list, row, same=False):
         if self.replacing_rows:
             return
         self.export_action.set_enabled(row is not None)
@@ -495,7 +550,6 @@ class DiskWindow(Gtk.ApplicationWindow):
         metrics = dict(summary(disk))
         clear(self.device_header)
         clear(self.overview)
-        clear(self.smart_content)
 
         self.device_header.append(label(disk_name(disk), "device-title"))
         metadata = [disk["path"]]
@@ -548,7 +602,8 @@ class DiskWindow(Gtk.ApplicationWindow):
             line.append(field)
             fields.append(line)
         self.overview.append(fields)
-        self.overview_scroll.get_vadjustment().set_value(0)
+        if not same:
+            self.overview_scroll.get_vadjustment().set_value(0)
 
         rows = list(attributes(disk))
         ata = disk.get("device", {}).get("protocol") == "ATA" or disk.get("sysfs", {}).get("vendor") == "ATA"
@@ -557,6 +612,17 @@ class DiskWindow(Gtk.ApplicationWindow):
             self.pages.set_visible_child_name("overview")
         self.pages.get_page(self.smart_content).set_visible(has_smart_page)
         self.show_history()
+        wrapper = self.smart_content.get_first_child()
+        if same and rows and isinstance(wrapper, Gtk.ScrolledWindow):
+            store = wrapper.get_child().get_model().get_model()
+            for index, values in enumerate(rows):
+                item = store.get_item(index)
+                if item is None or item.values != values:
+                    store.splice(index, int(item is not None), [AttributeRow(values)])
+            if store.get_n_items() > len(rows):
+                store.splice(len(rows), store.get_n_items() - len(rows), [])
+            return
+        clear(self.smart_content)
         if rows:
             self.smart_content.append(self.make_attribute_table(rows))
         elif ata:
@@ -578,7 +644,7 @@ class DiskWindow(Gtk.ApplicationWindow):
                 for index, delta in enumerate((-5, -4, -2, -3, 0, 2, 1, 4, 2, 1, -1, 0))
             ]
         elif self.history_error:
-            self.history_body.append(label("Archivio locale non disponibile. Riprova con Aggiorna."))
+            self.history_body.append(label("Archivio locale non disponibile."))
             return
         elif not drive_key(disk):
             self.history_body.append(label("Per associare lo storico a questa unità serve una lettura con numero di serie."))
@@ -615,7 +681,7 @@ class DiskWindow(Gtk.ApplicationWindow):
             dates.append(label(sample_date(samples[-1][0]), "secondary"))
         self.history_body.append(dates)
         if len(samples) == 1:
-            self.history_body.append(label("Premi Aggiorna più tardi per aggiungere una nuova lettura.", "secondary"))
+            self.history_body.append(label("Lo storico si aggiorna automaticamente ogni minuto.", "secondary"))
 
     def make_attribute_table(self, rows):
         items = Gio.ListStore.new(AttributeRow)

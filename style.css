@@ -41,12 +41,6 @@ headerbar.disk-header windowcontrols button:hover {
   background-color: alpha(@theme_fg_color, 0.13);
 }
 .brand { font-weight: 700; }
-.refresh-button {
-  background-color: alpha(@disk_accent, 0.13);
-  background-image: none;
-  border-color: alpha(@disk_accent, 0.38);
-}
-.refresh-button:hover { background-color: alpha(@disk_accent, 0.23); }
 .notice {
   margin: 10px 18px 0;
   padding: 8px 12px;

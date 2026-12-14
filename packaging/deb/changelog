@@ -1,3 +1,9 @@
+lnxdiskinfo (0.1.5-3) unstable; urgency=medium
+
+  * Monitor SMART automatically and left-align the File menu.
+
+ -- Old-FaBer <Old-FaBer@users.noreply.github.com>  Mon, 14 Dec 2026 22:00:00 +0100
+
 lnxdiskinfo (0.1.5-2) unstable; urgency=medium
 
   * Add text and image saving and a quit action to the File menu.
