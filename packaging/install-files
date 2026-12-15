@@ -13,6 +13,8 @@ cd "$(dirname "$0")/.."
 
 install -Dm0755 lnxdiskinfo "$root/usr/bin/lnxdiskinfo"
 install -Dm0755 lnxdiskinfo-probe "$root/usr/libexec/lnxdiskinfo-probe"
+install -Dm0644 instruments.py "$root/usr/share/lnxdiskinfo/instruments.py"
+install -Dm0644 telemetry.py "$root/usr/share/lnxdiskinfo/telemetry.py"
 install -Dm0644 disk_report.py "$root/usr/share/lnxdiskinfo/disk_report.py"
 install -Dm0644 temperature_history.py "$root/usr/share/lnxdiskinfo/temperature_history.py"
 install -Dm0644 style.css "$root/usr/share/lnxdiskinfo/style.css"

@@ -6,9 +6,21 @@ LnxDiskInfo is free software under the [MIT license](LICENSE).
 
 ![Drive health and SMART attributes in demo mode](docs/smart-dashboard.png)
 
+## Analog dashboard
+
+[Preview Noce](docs/Noce.png) · [Preview Hi-Fi](docs/Hi-Fi.png) · [Preview Avio](docs/smart-dashboard.png)
+
+Use **Skin** in the title bar to switch between **Noce** (walnut and brass), **Avio** (blue and mint) and **Hi-Fi** (brushed metal). Your choice is saved in `$XDG_CONFIG_HOME/lnxdiskinfo/skin` or `~/.config/lnxdiskinfo/skin`. Demo mode leaves this preference untouched.
+
+The first dial follows the selected drive's SMART temperature. Green indicates a passed SMART check, amber indicates recorded errors, red indicates a warning and grey indicates standby or unavailable data. The other three gauges sample the whole system about once per second, independently of SMART authorization.
+
+- CPU shows aggregate busy time between samples from `/proc/stat`, excluding idle and I/O wait.
+- RAM shows the fraction of total memory in use based on `MemAvailable` in `/proc/meminfo`.
+- The fan dial shows the highest readable RPM. Hover over the panel for individual readings. A dash means no valid reading is available. Zero means the sensor reported zero. The app reads Linux hwmon fan inputs and never changes fan speeds.
+
 ## Install
 
-Download the appropriate package from [GitHub Releases](https://github.com/Old-FaBer/LnxDiskInfo/releases). Open a terminal in the folder containing the downloaded file, or replace `./filename` with its full path. The examples below use version 0.1.5.
+Download the appropriate package from [GitHub Releases](https://github.com/Old-FaBer/LnxDiskInfo/releases). Open a terminal in the folder containing the downloaded file, or replace `./filename` with its full path. The examples below use version 0.1.6.
 
 | Distribution | Package | Installation test |
 | --- | --- | --- |
@@ -20,7 +32,7 @@ Download the appropriate package from [GitHub Releases](https://github.com/Old-F
 ### Fedora 45
 
 ```bash
-sudo dnf install ./lnxdiskinfo-0.1.5-3.fc45.noarch.rpm
+sudo dnf install ./lnxdiskinfo-0.1.6-1.fc45.noarch.rpm
 ```
 
 The downloadable RPM targets Fedora 45. On another Fedora release, you can [build an RPM from source](#build-the-packages).
@@ -28,14 +40,14 @@ The downloadable RPM targets Fedora 45. On another Fedora release, you can [buil
 ### Debian, Ubuntu and Linux Mint
 
 ```bash
-sudo apt install ./lnxdiskinfo_0.1.5-3_all.deb
+sudo apt install ./lnxdiskinfo_0.1.6-1_all.deb
 ```
 
 APT installs the required dependencies from your distribution's repositories. To update, download the newer package and run the same command with the new filename.
 
 ### Arch Linux, Manjaro and openSUSE
 
-Native packages for these distributions are not currently available. You can [preview the interface from source](#preview-the-interface-from-source) with Python 3, PyGObject and GTK 4.10 or later. Reading physical drives requires the system helper and Polkit action installed by the RPM or DEB.
+Native packages for these distributions are not currently available. You can [preview the interface from source](#preview-the-interface-from-source) with Python 3, PyGObject, Pycairo, the GI Cairo bindings and GTK 4.10 or later. Reading physical drives requires the system helper and Polkit action installed by the RPM or DEB.
 
 ## First run
 
@@ -79,7 +91,7 @@ cd LnxDiskInfo
 
 ### Preview the interface from source
 
-Install Python 3, PyGObject and GTK 4.10 or later with your distribution's package manager, then run:
+Install Python 3, PyGObject, Pycairo, the GI Cairo bindings and GTK 4.10 or later with your distribution's package manager, then run:
 
 ```bash
 /usr/bin/python3 ./lnxdiskinfo --demo
@@ -92,8 +104,8 @@ On Fedora, run these commands from a clean Git checkout. The archive directory a
 ```bash
 sudo dnf install rpm-build desktop-file-utils
 mkdir -p build/SOURCES
-git archive --format=tar.gz --prefix=lnxdiskinfo-0.1.5/ \
-  --output=build/SOURCES/lnxdiskinfo-0.1.5.tar.gz HEAD
+git archive --format=tar.gz --prefix=lnxdiskinfo-0.1.6/ \
+  --output=build/SOURCES/lnxdiskinfo-0.1.6.tar.gz HEAD
 rpmbuild --define "_topdir $PWD/build" -ba lnxdiskinfo.spec
 ```
 
@@ -117,6 +129,7 @@ Thanks also to the maintainers and contributors of these projects:
 
 - **smartmontools** supplies `smartctl`, which reads the drives and returns the SMART data that LnxDiskInfo displays. [smartmontools](https://www.smartmontools.org/)
 - **GTK 4 and PyGObject** provide the desktop interface and Python bindings. The app also uses GDK, GLib, GIO, GObject, GObject Introspection and Pango. [GTK](https://www.gtk.org/) · [PyGObject](https://pygobject.gnome.org/)
+- **Cairo and Pycairo** draw the gauges and panel finishes. [Cairo](https://www.cairographics.org/) · [Pycairo](https://pycairo.readthedocs.io/)
 - **Polkit** supplies `pkexec`, which requests administrator authorization for the read-only helper. [Polkit](https://github.com/polkit-org/polkit)
 - **Python** supplies the language and standard library. [Python](https://www.python.org/)
 
