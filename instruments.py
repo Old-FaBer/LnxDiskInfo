@@ -98,6 +98,13 @@ def dial(c, skin, name, value, unit, maximum):
     rim.add_color_stop_rgba(1, 0, 0, 0, .52)
     c.set_source(rim)
     circle(c, 0, 0, 78)
+    if name == "RAM":
+        # Place the bands outside the graduations to keep the scale legible.
+        c.set_line_width(5)
+        for start, end, color in ((60, 80, "ffd236"), (80, 100, "ff3528")):
+            c.set_source_rgb(*rgb(color))
+            c.arc(0, 0, 74.5, math.radians(150 + 2.4 * start), math.radians(150 + 2.4 * end))
+            c.stroke()
     for i in range(51):
         angle = math.radians(150 + 4.8 * i)
         x, y = math.cos(angle), math.sin(angle)
@@ -209,12 +216,17 @@ def skin_css(name):
             f"background: {surface}; color: {ink}; border-color: alpha({ink}, .16)",
         "headerbar.disk-header button, .disk-body stackswitcher button, .disk-body dropdown > button, .smart-table header button":
             f"background: {bg}; color: {ink}; border: 1px solid alpha({ink}, .25); box-shadow: none; text-shadow: none",
-        "headerbar.disk-header button label, headerbar.disk-header button image, .disk-row, .disk-body, .counter":
+        "headerbar.disk-header button label, headerbar.disk-header button image, .disk-body, .counter":
             f"color: {ink}",
+        ".disk-row": f"background: {bg}; color: {ink}; border-color: alpha({ink}, .15); box-shadow: none",
+        ".disk-row label:not(.lamp)": "background: transparent; text-shadow: none",
+        ".disk-scroll scrollbar, .disk-scroll trough": f"background: {surface}; border: none",
+        ".disk-scroll slider": f"background: alpha({ink}, .48); border: none",
+        ".disk-scroll slider:hover, .disk-scroll slider:active": f"background: {accent}",
         ".secondary, .path": f"color: alpha({ink}, .78)",
         ".disk-row:selected, .disk-body stackswitcher button:checked":
             f"background: mix({surface}, {accent}, .17); border-color: {accent}; color: {ink}",
-        ".disk-row:hover, headerbar.disk-header button:hover, .disk-body stackswitcher button:hover":
+        ".disk-row:hover:not(:selected), headerbar.disk-header button:hover, .disk-body stackswitcher button:hover":
             f"background: mix({surface}, {accent}, .1)",
         ".success, .temperature-curve": f"color: {ok}",
         ".row-status.warning, .metric-value.warning": f"color: {warn}; background: transparent",

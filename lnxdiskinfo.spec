@@ -1,6 +1,6 @@
 Name:           lnxdiskinfo
 Version:        0.1.6
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        GTK application for inspecting disk SMART data
 License:        MIT
 URL:            https://github.com/Old-FaBer/LnxDiskInfo
@@ -35,6 +35,9 @@ desktop-file-validate io.github.OldFaBer.LnxDiskInfo.desktop
 %{_datadir}/polkit-1/actions/io.github.OldFaBer.LnxDiskInfo.policy
 
 %changelog
+* Wed Dec 16 2026 Old-FaBer - 0.1.6-2
+- Fix disk list contrast and scrollbar spacing and mark RAM usage bands.
+
 * Tue Dec 15 2026 Old-FaBer - 0.1.6-1
 - Add analog gauges, system telemetry and three dashboard skins.
 

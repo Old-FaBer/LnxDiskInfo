@@ -15,7 +15,7 @@ Use **Skin** in the title bar to switch between **Noce** (walnut and brass), **A
 The first dial follows the selected drive's SMART temperature. Green indicates a passed SMART check, amber indicates recorded errors, red indicates a warning and grey indicates standby or unavailable data. The other three gauges sample the whole system about once per second, independently of SMART authorization.
 
 - CPU shows aggregate busy time between samples from `/proc/stat`, excluding idle and I/O wait.
-- RAM shows the fraction of total memory in use based on `MemAvailable` in `/proc/meminfo`.
+- RAM shows the fraction of total memory in use based on `MemAvailable` in `/proc/meminfo`. The dial highlights 60–80% in yellow and 80–100% in red as visual guides.
 - The fan dial shows the highest readable RPM. Hover over the panel for individual readings. A dash means no valid reading is available. Zero means the sensor reported zero. The app reads Linux hwmon fan inputs and never changes fan speeds.
 
 ## Install
@@ -32,7 +32,7 @@ Download the appropriate package from [GitHub Releases](https://github.com/Old-F
 ### Fedora 45
 
 ```bash
-sudo dnf install ./lnxdiskinfo-0.1.6-1.fc45.noarch.rpm
+sudo dnf install ./lnxdiskinfo-0.1.6-2.fc45.noarch.rpm
 ```
 
 The downloadable RPM targets Fedora 45. On another Fedora release, you can [build an RPM from source](#build-the-packages).
@@ -40,7 +40,7 @@ The downloadable RPM targets Fedora 45. On another Fedora release, you can [buil
 ### Debian, Ubuntu and Linux Mint
 
 ```bash
-sudo apt install ./lnxdiskinfo_0.1.6-1_all.deb
+sudo apt install ./lnxdiskinfo_0.1.6-2_all.deb
 ```
 
 APT installs the required dependencies from your distribution's repositories. To update, download the newer package and run the same command with the new filename.

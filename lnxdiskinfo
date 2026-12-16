@@ -54,6 +54,8 @@ def scroll(child, horizontal=Gtk.PolicyType.NEVER):
     window = Gtk.ScrolledWindow(
         vexpand=True, hscrollbar_policy=horizontal, vscrollbar_policy=Gtk.PolicyType.AUTOMATIC,
     )
+    window.set_overlay_scrolling(False)
+    window.add_css_class("disk-scroll")
     window.set_child(child)
     return window
 
