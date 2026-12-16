@@ -21,6 +21,7 @@ if Path(__file__).resolve() == Path("/usr/bin/lnxdiskinfo"):
     DATA_DIR = Path("/usr/share/lnxdiskinfo")
     sys.path.insert(0, str(DATA_DIR))
 
+from instruments import Instruments, SKINS, skin_css
 from temperature_history import drive_key, record_scan
 from disk_report import DEMO_DISKS, temperature_celsius, attributes, details, disk_name, health, render_markdown, render_text, summary, temperature
 
@@ -53,6 +54,8 @@ def scroll(child, horizontal=Gtk.PolicyType.NEVER):
     window = Gtk.ScrolledWindow(
         vexpand=True, hscrollbar_policy=horizontal, vscrollbar_policy=Gtk.PolicyType.AUTOMATIC,
     )
+    window.set_overlay_scrolling(False)
+    window.add_css_class("disk-scroll")
     window.set_child(child)
     return window
 
@@ -206,7 +209,27 @@ class DiskWindow(Gtk.ApplicationWindow):
         self.info_button.add_css_class("info-button")
         self.info_button.connect("clicked", self.show_about)
         header.pack_start(self.info_button)
+        self.instruments = Instruments(demo)
+        self.skin_file = Path(GLib.get_user_config_dir()) / "lnxdiskinfo" / "skin"
+        try:
+            skin = self.skin_file.read_text().strip()
+        except (OSError, UnicodeError):
+            skin = "Noce"
+        if skin not in SKINS:
+            skin = "Noce"
+        self.skin_action = Gio.SimpleAction.new_stateful(
+            "skin", GLib.VariantType.new("s"), GLib.Variant("s", skin))
+        self.skin_action.connect("activate", self.change_skin)
+        self.add_action(self.skin_action)
+        skins = Gio.Menu()
+        for name in SKINS:
+            skins.append(name, "win.skin::" + name)
+        self.skin_button = Gtk.MenuButton(menu_model=skins)
+        self.skin_button.get_popover().set_has_arrow(False)
+        self.skin_button.get_popover().set_halign(Gtk.Align.END)
+        header.pack_end(self.skin_button)
         self.set_titlebar(header)
+        self.apply_skin(skin)
 
         outer = vertical()
         self.set_child(outer)
@@ -217,6 +240,7 @@ class DiskWindow(Gtk.ApplicationWindow):
         self.retry.connect("clicked", self.refresh)
         outer.append(self.retry)
 
+        outer.append(self.instruments)
         self.screen = Gtk.Stack(vexpand=True)
         outer.append(self.screen)
         empty = vertical(12, "empty")
@@ -251,11 +275,11 @@ class DiskWindow(Gtk.ApplicationWindow):
         sidebar.append(self.scan_time)
         panes.append(sidebar)
 
-        body = vertical(14, "disk-body")
+        body = vertical(9, "disk-body")
         body.set_size_request(420, -1)
         body.set_hexpand(True)
         panes.append(body)
-        self.device_header = vertical(10, "device-header")
+        self.device_header = vertical(3, "device-header")
         body.append(self.device_header)
         self.pages = Gtk.Stack(vexpand=True, hhomogeneous=False, vhomogeneous=False)
         self.switcher = Gtk.StackSwitcher(stack=self.pages, halign=Gtk.Align.START)
@@ -285,11 +309,31 @@ class DiskWindow(Gtk.ApplicationWindow):
         else:
             GLib.idle_add(self.refresh)
 
+    def apply_skin(self, skin):
+        self.remove_css_class("skin-" + self.instruments.skin.lower())
+        self.instruments.skin = skin
+        self.add_css_class("skin-" + skin.lower())
+        self.skin_button.set_label("Skin  ·  " + skin)
+        self.instruments.queue_draw()
+
+    def change_skin(self, action, target):
+        skin = target.get_string()
+        if skin not in SKINS:
+            return
+        self.apply_skin(skin)
+        action.set_state(target)
+        if not self.demo:
+            try:
+                self.skin_file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+                self.skin_file.write_text(skin)
+            except OSError:
+                self.set_notice("Impossibile salvare la skin selezionata.", warning=True)
+
     def show_about(self, _button):
         if self.about_dialog is None:
             dialog = Gtk.AboutDialog(transient_for=self, modal=True, destroy_with_parent=True, hide_on_close=True)
             dialog.set_program_name("LnxDiskInfo")
-            dialog.set_version("0.1.5")
+            dialog.set_version("0.1.6")
             dialog.set_logo_icon_name("drive-harddisk")
             dialog.set_comments(
                 "Ideato e curato da Old-FaBer (Fabio),\n"
@@ -307,6 +351,7 @@ class DiskWindow(Gtk.ApplicationWindow):
                 "smartmontools — lettura SMART con smartctl",
                 "GTK 4 e PyGObject — interfaccia e binding Python",
                 "GDK, GLib, GIO, GObject, GObject Introspection e Pango",
+                "Cairo e Pycairo — quadranti analogici",
                 "Polkit — autorizzazione con pkexec",
                 "Python — linguaggio e libreria standard",
             ])
@@ -322,11 +367,19 @@ class DiskWindow(Gtk.ApplicationWindow):
         self.choose_export_file(GLib.Bytes.new(text.encode("utf-8")), name)
 
     def save_image(self, _action, _parameter):
+        self.capture_image(5)
+
+    def capture_image(self, attempts):
+        if self.closed:
+            return
         try:
             paintable = Gtk.WidgetPaintable.new(self)
             snapshot = Gtk.Snapshot()
             paintable.snapshot(snapshot, self.get_width(), self.get_height())
             node = snapshot.to_node()
+            if node is None and attempts:
+                GLib.timeout_add(60, self.capture_image, attempts - 1)
+                return
             if node is None:
                 self.set_notice("La finestra non è ancora pronta. Riprova.", warning=True)
                 return
@@ -408,6 +461,7 @@ class DiskWindow(Gtk.ApplicationWindow):
 
     def stop_monitor(self, *_):
         self.closed = True
+        self.instruments.stop()
         if self.monitor:
             self.monitor.stdin.close()
         return False
@@ -504,6 +558,8 @@ class DiskWindow(Gtk.ApplicationWindow):
         updated = self.scanned_at.format("%H:%M:%S")
         self.scan_time.set_text(f"Lettura  {updated}   ·   ogni 10 s")
         if not self.disks:
+            self.instruments.temp = None
+            self.instruments.update_display()
             self.export_action.set_enabled(False)
             self.empty_title.set_text("Nessun disco rilevato")
             self.empty_text.set_text("Nuova scansione automatica tra 10 secondi.")
@@ -520,6 +576,13 @@ class DiskWindow(Gtk.ApplicationWindow):
         self.show_disk(self.disk_list, row, same)
         return GLib.SOURCE_REMOVE
 
+    @staticmethod
+    def status_light(status, style):
+        lamp = Gtk.Label(label="●")
+        lamp.add_css_class("lamp")
+        lamp.add_css_class("red" if status == "Attenzione" else style or "off")
+        return lamp
+
     def make_disk_row(self, disk):
         row = Gtk.ListBoxRow()
         row.add_css_class("disk-row")
@@ -534,6 +597,7 @@ class DiskWindow(Gtk.ApplicationWindow):
         info = Gtk.Box(spacing=8)
         status_label = label(status, "row-status", style)
         status_label.set_hexpand(True)
+        info.append(self.status_light(status, style))
         info.append(status_label)
         info.append(label(temperature(disk), "reading"))
         layout.append(info)
@@ -557,24 +621,14 @@ class DiskWindow(Gtk.ApplicationWindow):
             metadata.append(protocol)
         self.device_header.append(label("   ·   ".join(metadata), "secondary"))
         status, style = health(disk)
-        status_icon = {
-            "success": "emblem-ok-symbolic",
-            "warning": "dialog-warning-symbolic",
-        }.get(style, "dialog-information-symbolic")
-        cards = Gtk.Box(spacing=10, homogeneous=True)
-        for heading, value, symbol, css_class in (
-            ("Stato SMART", status, status_icon, style),
-            ("Temperatura", temperature(disk), "weather-clear-symbolic", ""),
-            ("Capacità", metrics.pop("Capacità"), "drive-harddisk-symbolic", ""),
-        ):
-            card = vertical(7, "metric-card")
-            caption = Gtk.Box(spacing=6)
-            caption.append(icon(symbol, 16))
-            caption.append(label(heading, "secondary"))
-            card.append(caption)
-            card.append(label(value, "metric-value", css_class))
-            cards.append(card)
-        self.device_header.append(cards)
+        self.instruments.temp = temperature_celsius(disk)
+        self.instruments.update_display()
+        line = Gtk.Box(spacing=10)
+        lamp = self.status_light(status, style)
+        line.append(lamp)
+        line.append(label(status, "metric-value", style))
+        line.append(label("  ·  " + temperature(disk) + "   ·   " + metrics.pop("Capacità"), "reading"))
+        self.device_header.append(line)
 
         available = [(heading, value) for heading, value in metrics.items() if value != "—"]
         if available:
@@ -723,6 +777,9 @@ def main():
             provider = Gtk.CssProvider()
             provider.load_from_path(str(DATA_DIR / "style.css"))
             Gtk.StyleContext.add_provider_for_display(display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+            themes = Gtk.CssProvider()
+            themes.load_from_data("\n".join(skin_css(name) for name in SKINS).encode())
+            Gtk.StyleContext.add_provider_for_display(display, themes, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)
             window = DiskWindow(app, app.demo)
         window.present()
 

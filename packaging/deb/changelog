@@ -1,3 +1,15 @@
+lnxdiskinfo (0.1.6-2) unstable; urgency=medium
+
+  * Fix disk list contrast and scrollbar spacing and mark RAM usage bands.
+
+ -- Old-FaBer <Old-FaBer@users.noreply.github.com>  Wed, 16 Dec 2026 18:30:00 +0100
+
+lnxdiskinfo (0.1.6-1) unstable; urgency=medium
+
+  * Add analog gauges, system telemetry and three dashboard skins.
+
+ -- Old-FaBer <Old-FaBer@users.noreply.github.com>  Tue, 15 Dec 2026 10:00:00 +0100
+
 lnxdiskinfo (0.1.5-3) unstable; urgency=medium
 
   * Monitor SMART automatically and left-align the File menu.
